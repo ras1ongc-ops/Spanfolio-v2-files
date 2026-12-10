@@ -1,301 +1,88 @@
-import "dotenv/config";
-import express from "express";
-import PDFDocument from "pdfkit";
-import fs from "node:fs";
-import path from "node:path";
-import os from "node:os";
-import { createHmac, timingSafeEqual, randomInt } from "node:crypto";
-
-const app = express();
-const digits = value => String(value || "").replace(/\D/g, "");
-const cfg = {
-  verifyToken: process.env.VERIFY_TOKEN,
-  appSecret: process.env.META_APP_SECRET,
-  token: process.env.WHATSAPP_TOKEN,
-  phoneId: digits(process.env.PHONE_NUMBER_ID),
-  api: (process.env.GRAPH_API_VERSION || "v27.0").replace(/^\/|\/$/g, ""),
-  admin: digits(process.env.ADMIN_WHATSAPP_NUMBER),
-  business: process.env.BUSINESS_NAME || "Spanfolio",
-  publicUrl: process.env.RENDER_EXTERNAL_URL || ""
-};
-
-app.use(express.json({ limit: "10mb", verify(req, _res, buffer) { req.rawBody = Buffer.from(buffer); } }));
-
-function verifyMetaSignature(req) {
-  const sig = req.get("x-hub-signature-256");
-  if (!cfg.appSecret || !req.rawBody || !sig?.startsWith("sha256=")) return false;
-  const received = sig.slice(7);
-  if (!/^[a-f0-9]{64}$/i.test(received)) return false;
-  const expected = createHmac("sha256", cfg.appSecret).update(req.rawBody).digest();
-  const actual = Buffer.from(received, "hex");
-  return actual.length === expected.length && timingSafeEqual(actual, expected);
-}
-
-function apiUrl(p) { return `https://graph.facebook.com/${cfg.api}/${p}`; }
-async function graphRequest(operation, p, options = {}) {
-  if (!cfg.token || !cfg.phoneId) throw new Error("Missing WHATSAPP_TOKEN or PHONE_NUMBER_ID in Render.");
-  const response = await fetch(apiUrl(p), { ...options, headers: { Authorization: `Bearer ${cfg.token}`, ...(options.headers || {}) } });
-  const raw = await response.text();
-  let data; try { data = raw ? JSON.parse(raw) : {}; } catch { data = { rawResponse: raw }; }
-  if (!response.ok) throw new Error(`Meta ${operation} failed (${response.status}): ${data?.error?.message || raw}`);
-  return data;
-}
-async function graphPost(operation, p, body) {
-  return graphRequest(operation, p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-}
-async function sendText(to, body) {
-  return graphPost("SEND TEXT", `${cfg.phoneId}/messages`, { messaging_product: "whatsapp", recipient_type: "individual", to: digits(to), type: "text", text: { preview_url: false, body } });
-}
-async function sendMediaId(to, type, id, caption = "") {
-  const t = type === "image" ? "image" : "document";
-  return graphPost(`SEND ${t.toUpperCase()}`, `${cfg.phoneId}/messages`, { messaging_product: "whatsapp", recipient_type: "individual", to: digits(to), type: t, [t]: { id, ...(caption ? { caption } : {}) } });
-}
-async function uploadDocument(buffer, filename, mime = "application/pdf") {
-  const form = new FormData();
-  form.append("messaging_product", "whatsapp");
-  form.append("type", mime);
-  form.append("file", new Blob([buffer], { type: mime }), filename);
-  const result = await graphRequest("UPLOAD DOCUMENT", `${cfg.phoneId}/media`, { method: "POST", body: form });
-  if (!result.id) throw new Error("Meta did not return a document media ID.");
-  return result.id;
-}
-
-// The price catalogue below follows the user's approved conversation script.
-const tenderServices = {
-  "1": { name: "Tender Accessories / Tender Brief", docs: "Item of Work; Brief Specifications; Quotations; Rate Analysis Performa", rates: [[300,200,100],[500,300,200],[5000,3000,2000]], lump: false },
-  "2": { name: "Tender Working", docs: "Summary of Items; Costing of Lump Sum Items; PDF and Excel Sheets", rates: [[3000,2000,1000],[5000,3000,2000],[5000,3000,2000]], lump: true },
-  "3": { name: "Full Tender Quoting", docs: "Summary of Items; Costing of Lump Sum Items; PDF and Excel Sheets", rates: [[4000,3000,1500],[7000,5000,3000],[8000,5000,3500]], lump: true },
-  "4": { name: "Building / Tender Cost Assessment", docs: "Costing Details", rates: [[200,150,100],[300,200,150],[1500,1000,800]], lump: true }
-};
-const tenderSlabs = ["Up to ₹50 lakh", "Above ₹50 lakh up to ₹200 lakh", "Above ₹200 lakh"];
-const packageOptions = [
-  { label: "5 Tenders", count: 5, index: 0 },
-  { label: "10 Tenders", count: 10, index: 1 },
-  { label: "100 Tenders / Unlimited (where available)", count: 100, index: 2 }
-];
-const contractServices = {
-  "1": { name: "CPM Chart", deliverables: "AutoCAD File and PDF", rates: [[2000,3000],[5000,8000],[8000,10000]], type: true },
-  "2": { name: "Escalation Cost", deliverables: "Excel and PDF", rates: null },
-  "3": { name: "Steel and Material Calculation", deliverables: "Excel and PDF", rates: [[2000,3000],[5000,8000],[8000,10000]], type: true },
-  "4": { name: "Completion Drawings", deliverables: "AutoCAD File and PDF", rates: [[2000,3000],[5000,8000],[8000,10000]], type: true },
-  "5": { name: "PSMB", deliverables: "Excel Sheets and PDF", rates: [[2000,3000],[5000,8000],["8000 onwards","10000 onwards"]], type: true },
-  "6": { name: "CA Correspondence", deliverables: "Excel Sheets and PDF", rates: null }
-};
-
-const sessions = new Map();
-const requests = new Map();
-const processed = new Map();
-let requestCounter = 1;
-function sessionFor(from, name) {
-  if (!sessions.has(from)) sessions.set(from, { stage: "menu", name: name || "", docs: [], updated: Date.now() });
-  const s = sessions.get(from); if (name) s.name = name; s.updated = Date.now(); return s;
-}
-function money(v) { return typeof v === "number" ? `₹${v.toLocaleString("en-IN")}` : v; }
-function mainMenu() {
-  return `*SPANFOLIO*\n*TENDER & CONTRACT CONSULTANCY*\n\nWelcome to Contractor Online Documentation & Consultancy Services.\n\nWe provide online assistance for tender preparation, tender quotation, contract documentation, technical calculations and related services.\n\n*Please select a service category:*\n\n*1*  Tender Related Services\n*2*  Contract Related Services\n\nReply with *1* or *2*.\n\nType *MENU* at any time to restart.`;
-}
-function tenderMenu() { return `*TENDER RELATED SERVICES*\n\nPlease select the required tender service:\n\n*1*  Tender Accessories / Tender Brief\n*2*  Tender Working\n*3*  Full Tender Quoting\n*4*  Building / Tender Cost Assessment\n\nReply with *1–4*. Type *MENU* to restart.`; }
-function contractMenu() { return `*CONTRACT RELATED SERVICES*\n\nPlease select the contract documentation service:\n\n*1*  CPM Chart\n*2*  Escalation Cost\n*3*  Steel and Material Calculation\n*4*  Completion Drawings\n*5*  PSMB\n*6*  CA Correspondence\n\nReply with *1–6*. Type *MENU* to restart.`; }
-function amountMenu(kind = "Tender") { return `*SELECT ${kind.toUpperCase()} AMOUNT*\n\n*1*  Up to ₹50 lakh\n*2*  Above ₹50 lakh up to ₹200 lakh\n*3*  Above ₹200 lakh\n\nReply with *1, 2 or 3*.`; }
-function buildTenderPrice(s, packageIndex) {
-  const svc = tenderServices[s.serviceKey]; const rate = svc.rates[Number(s.amountKey)-1][packageIndex];
-  const pkg = packageOptions[packageIndex];
-  const plus = svc.lump && (Number(s.amountKey) > 1) ? " + applicable lump-sum charges (to be confirmed after review)" : "";
-  const special = (s.serviceKey === "2" || s.serviceKey === "3" || s.serviceKey === "4") && packageIndex === 2 && Number(s.amountKey) === 1
-    ? "\nPackage note: 5 months, 3 GE Offices (as specified in the service package)." : "";
-  return `*${svc.name.toUpperCase()} – CHARGES*\n\nTender amount: *${tenderSlabs[Number(s.amountKey)-1]}*\nPackage: *${pkg.label}*\nRate: *${money(rate)} per tender*${plus}${special}\n\n*Deliverables from Spanfolio:*\n${svc.docs.split("; ").map(x=>`• ${x}`).join("\n")}\n\nThese are catalogue rates. Any applicable lump-sum charges and final scope will be confirmed by our representative after document review.\n\nPlease send the *Tender ID / Name of Work* and upload relevant tender documents. When finished, reply *DONE*.`;
-}
-function buildContractPrice(s) {
-  const svc = contractServices[s.serviceKey];
-  let price = "";
-  if (s.serviceKey === "2") price = Number(s.amountKey) === 3 ? "Escalation Calculation – *₹2,000 per Escalation*" : "This service is listed in the current catalogue for contract amounts above ₹200 lakh only. Our representative can review your requirement.";
-  else if (s.serviceKey === "6") {
-    const rows = [
-      ["Per Letter – ₹2,000", "Unlimited Letters per Month – ₹3,000"],
-      ["Per Letter – ₹1,000 to ₹5,000", "Unlimited Letters per Month – ₹8,000"],
-      ["Per Letter – ₹2,000 to ₹8,000 onwards", "Unlimited Letters per Month – ₹10,000 onwards"]
-    ];
-    price = `*Available charge options:*\n${rows[Number(s.amountKey)-1].map(x=>`• ${x}`).join("\n")}\n\nPlease indicate whether you require *per-letter* or *unlimited monthly* assistance.`;
-  } else {
-    const [br, em] = svc.rates[Number(s.amountKey)-1];
-    price = `*B&R:* ${money(br)}\n*E&M:* ${money(em)}\n\nPlease select:\n*1*  B&R\n*2*  E&M`;
-  }
-  return `*${svc.name.toUpperCase()} – CHARGES*\n\nContract amount: *${tenderSlabs[Number(s.amountKey)-1]}*\n${price}\n\n*Deliverables:* ${svc.deliverables}\n\nFinal charges and scope will be confirmed by our representative after document review.`;
-}
-function newRequestId() { return `SPF-${new Date().toISOString().slice(0,10).replaceAll("-","")}-${String(requestCounter++).padStart(4,"0")}`; }
-async function forwardRequestToAdmin(r) {
-  if (!cfg.admin) return;
-  const summary = `*NEW SPANFOLIO ENQUIRY*\n\nRequest ID: *${r.id}*\nCustomer: ${r.customerName || "Not provided"}\nWhatsApp: +${r.from}\nCategory: ${r.category}\nService: ${r.service}\nAmount slab: ${r.amountSlab}\nPackage / type: ${r.package || r.workType || "Not applicable"}\nCatalogue price: ${r.cataloguePrice || "See enquiry details"}\nTender ID / Work: ${r.workName || "Not provided"}\nCustomer notes: ${r.notes || "None"}\nDocuments received: ${r.docs.length}\n\nReview the documents and send the customer the final approved charges.\nTo approve and generate the PDF, reply:\n*APPROVE ${r.id} <service-fee> <additional-charges> <GST>*\nExample: APPROVE ${r.id} 2500 500 0\nTo reject: *REJECT ${r.id} <reason>*\nTo view pending requests: *PENDING*`;
-  await sendText(cfg.admin, summary);
-  for (const doc of r.docs) {
-    try { await sendMediaId(cfg.admin, doc.type, doc.id, `${r.id} – ${r.service} – customer document`); }
-    catch (e) { console.error("Unable to forward customer document", r.id, e.message); }
-  }
-}
-async function submitEnquiry(from, s) {
-  const id = newRequestId();
-  const r = {
-    id, from, customerName: s.name, category: s.category, service: s.service,
-    serviceKey: s.serviceKey, amountSlab: s.amountSlab, package: s.package,
-    workType: s.workType, cataloguePrice: s.cataloguePrice, workName: s.workName,
-    notes: s.notes || "", docs: [...s.docs], createdAt: new Date().toISOString(), status: "pending"
-  };
-  requests.set(id, r);
-  s.requestId = id; s.stage = "submitted";
-  await sendText(from, `*THANK YOU – YOUR ENQUIRY HAS BEEN RECEIVED*\n\nYour Spanfolio request has been registered successfully.\n\nRequest ID: *${id}*\nService: ${r.service}\nDocuments received: ${r.docs.length}\n\nOur representative will review your requirements and contact you regarding:\n1. Confirmation of selected service.\n2. Final service charges, including applicable lump-sum charges.\n3. Additional document requirements.\n4. Expected completion and delivery.\n\nYour final quotation PDF will be issued only after administrator approval.\n\nThank you for choosing *Spanfolio – Tender & Contract Consultancy*.\n\nType *MENU* to start another enquiry.`);
-  await forwardRequestToAdmin(r);
-}
-
-function createQuotePdf(r, fees) {
-  return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: "A4", margins: { top: 52, bottom: 55, left: 48, right: 48 } });
-    const chunks = []; doc.on("data", c => chunks.push(c)); doc.on("end", () => resolve(Buffer.concat(chunks))); doc.on("error", reject);
-    const teal = "#10383A", orange = "#E45B24", pale = "#EAF4F2", grey = "#647276";
-    doc.rect(0,0,595,112).fill(teal);
-    const logoPath = path.join(process.cwd(), "spanfolio-logo.jpeg");
-    if (fs.existsSync(logoPath)) doc.image(logoPath, 40, 23, { width: 62, height: 62 });
-    doc.fillColor("#FFFFFF").font("Helvetica-Bold").fontSize(24).text("Spanfolio", 116, 28);
-    doc.font("Helvetica-Bold").fontSize(9).text("TENDER & CONTRACT CONSULTANCY", 117, 58);
-    doc.font("Helvetica-Bold").fontSize(11).text("QUOTATION", 430, 35, { width: 125, align: "right" });
-    doc.font("Helvetica").fontSize(9).text(r.id, 430, 55, { width: 125, align: "right" });
-    doc.rect(0,112,595,5).fill(orange);
-    let y = 145;
-    doc.fillColor(teal).font("Helvetica-Bold").fontSize(22).text("Quotation for services", 48, y); y += 36;
-    doc.fillColor(grey).font("Helvetica").fontSize(9).text(`Issued ${new Date().toLocaleDateString("en-IN")}`,48,y); y += 28;
-    const section = title => { doc.rect(48,y,4,18).fill(orange); doc.fillColor(teal).font("Helvetica-Bold").fontSize(12).text(title,60,y+2); y += 28; };
-    section("Customer and project");
-    doc.fillColor(teal).font("Helvetica-Bold").fontSize(10).text(`Prepared for ${r.customerName || "Customer"}`,48,y); y += 17;
-    doc.fillColor("#26383A").font("Helvetica").fontSize(9).text(`Request reference: ${r.id}`,48,y); y += 15;
-    doc.text(`Tender / contract amount: ${r.amountSlab || "As advised"}`,48,y); y += 27;
-    section("Scope of work");
-    doc.fillColor(teal).font("Helvetica-Bold").fontSize(12).text(r.service,48,y,{width:495}); y += 21;
-    const scope = [`Category: ${r.category}`, `Package / type: ${r.package || r.workType || "As discussed"}`, `Tender ID / name of work: ${r.workName || "To be confirmed"}`, `Catalogue rate: ${r.cataloguePrice || "As reviewed"}`, `Deliverables: Subject to the approved scope and documents received.`];
-    doc.fillColor("#26383A").font("Helvetica").fontSize(9);
-    for (const line of scope) { doc.text(line,48,y,{width:495}); y += 15; }
-    y += 12; section("Approved charges");
-    const row = (label,value,bold=false,fill=null) => { if(fill){doc.rect(48,y-3,499,25).fill(fill);} doc.fillColor(bold?teal:"#26383A").font(bold?"Helvetica-Bold":"Helvetica").fontSize(bold?11:10).text(label,58,y+3,{width:340}); doc.text(`INR ${Number(value).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})}`,398,y+3,{width:140,align:"right"}); y += 27; };
-    row("Service fee",fees.serviceFee); row("Additional charges",fees.additional); row("GST",fees.gst); row("Approved total",fees.total,true,pale);
-    y += 20; doc.fillColor(grey).font("Helvetica").fontSize(8).text("This quotation reflects the scope and charges approved by Spanfolio. Additional work or revisions outside the approved scope may require separate charges and approval.",{width:495});
-    doc.moveTo(48,770).lineTo(547,770).strokeColor("#DDE7E5").stroke();
-    doc.fillColor(grey).fontSize(8).text("SPANFOLIO / Tender & Contract Consultancy",48,780);
-    doc.fillColor(teal).font("Helvetica-Bold").text("Thank you for choosing Spanfolio",330,780,{width:217,align:"right"});
-    doc.end();
-  });
-}
-async function handleAdminCommand(from, text) {
-  if (!cfg.admin || from !== cfg.admin) return false;
-  const p = text.trim().split(/\s+/); const cmd = (p[0] || "").toUpperCase();
-  if (cmd === "PENDING") {
-    const list = [...requests.values()].filter(x=>x.status==="pending");
-    return sendText(from, list.length ? `*PENDING SPANFOLIO REQUESTS*\n\n${list.map(x=>`${x.id} – ${x.service} – +${x.from}`).join("\n")}` : "There are no pending requests.");
-  }
-  if (cmd === "APPROVE") {
-    const id=p[1], r=requests.get(id);
-    if (!r || r.status !== "pending") return sendText(from, "Request not found or it is no longer pending.");
-    const serviceFee=Number(p[2]), additional=Number(p[3] || 0), gst=Number(p[4] || 0);
-    if (![serviceFee,additional,gst].every(Number.isFinite) || [serviceFee,additional,gst].some(x=>x<0)) return sendText(from, `Use: APPROVE ${id} <service-fee> <additional-charges> <GST>`);
-    const fees={serviceFee,additional,gst,total:serviceFee+additional+gst};
-    const pdf=await createQuotePdf(r,fees);
-    const mediaId=await uploadDocument(pdf,`${id}-Spanfolio-Quotation.pdf`);
-    await sendMediaId(r.from,"document",mediaId,`Approved Spanfolio quotation ${id}`);
-    await sendText(r.from,`*YOUR SPANFOLIO QUOTATION IS APPROVED*\n\nRequest ID: *${id}*\nApproved total: *₹${fees.total.toLocaleString("en-IN")}*\n\nPlease review the attached quotation PDF. Contact our representative if you need clarification.`);
-    r.status="approved"; r.approvedAt=new Date().toISOString(); r.fees=fees;
-    return sendText(from, `Quotation ${id} generated and sent to the customer. Approved total: ₹${fees.total.toLocaleString("en-IN")}.`);
-  }
-  if (cmd === "REJECT") {
-    const id=p[1], r=requests.get(id); if(!r || r.status!=="pending") return sendText(from,"Request not found or no longer pending.");
-    const reason=p.slice(2).join(" ") || "Please contact our representative.";
-    r.status="review_required"; r.adminNote=reason;
-    await sendText(r.from,`Your enquiry *${id}* requires further review. Our representative will contact you shortly.\n\nNote: ${reason}`);
-    return sendText(from,`Request ${id} marked for follow-up. No quotation was generated.`);
-  }
-  return false;
-}
-
-async function handle(message, contact) {
-  const from=digits(message.from); if(!from) return;
-  const name=contact?.profile?.name || "";
-  const s=sessionFor(from,name);
-  const text=(message.text?.body || "").trim(); const normalized=text.toLowerCase();
-  if (await handleAdminCommand(from,text)) return;
-  if (["hi","hello","start","menu","0"].includes(normalized)) {
-    Object.assign(s,{stage:"menu",docs:[],category:null,service:null,serviceKey:null,amountKey:null,package:null,workType:null,workName:null,notes:null,cataloguePrice:null});
-    return sendText(from,mainMenu());
-  }
-  const media=message.image?{type:"image",id:message.image.id}:message.document?{type:"document",id:message.document.id}:null;
-  if (s.stage==="menu") {
-    if(text==="1"){s.category="Tender";s.stage="tender_service";return sendText(from,tenderMenu());}
-    if(text==="2"){s.category="Contract";s.stage="contract_service";return sendText(from,contractMenu());}
-    return sendText(from,`Please reply with *1* for Tender Related Services or *2* for Contract Related Services.\n\n${mainMenu()}`);
-  }
-  if(s.stage==="tender_service") {
-    if(!tenderServices[text]) return sendText(from,"Please select a tender service from *1 to 4*.\n\n"+tenderMenu());
-    s.serviceKey=text;s.service=tenderServices[text].name;s.stage="tender_amount";return sendText(from,amountMenu("Tender"));
-  }
-  if(s.stage==="tender_amount") {
-    if(!["1","2","3"].includes(text)) return sendText(from,"Please select an amount slab using *1, 2 or 3*.\n\n"+amountMenu("Tender"));
-    s.amountKey=text;s.amountSlab=tenderSlabs[Number(text)-1];s.stage="tender_package";
-    return sendText(from,"*SELECT YOUR PACKAGE*\n\n*1*  5 Tenders\n*2*  10 Tenders\n*3*  100 Tenders / Unlimited Package (where available)\n\nReply with *1, 2 or 3*.");
-  }
-  if(s.stage==="tender_package") {
-    if(!["1","2","3"].includes(text)) return sendText(from,"Please select package *1, 2 or 3*.");
-    const pkg=packageOptions[Number(text)-1];s.package=pkg.label;
-    const rate=tenderServices[s.serviceKey].rates[Number(s.amountKey)-1][pkg.index];
-    s.cataloguePrice=`${money(rate)} per tender${tenderServices[s.serviceKey].lump && Number(s.amountKey)>1?" + lump-sum charges to be confirmed":""}`;
-    s.stage="tender_documents";return sendText(from,buildTenderPrice(s,pkg.index));
-  }
-  if(s.stage==="contract_service") {
-    if(!contractServices[text]) return sendText(from,"Please select a contract service from *1 to 6*.\n\n"+contractMenu());
-    s.serviceKey=text;s.service=contractServices[text].name;s.stage="contract_amount";return sendText(from,amountMenu("Contract"));
-  }
-  if(s.stage==="contract_amount") {
-    if(!["1","2","3"].includes(text)) return sendText(from,"Please select an amount slab using *1, 2 or 3*.\n\n"+amountMenu("Contract"));
-    s.amountKey=text;s.amountSlab=tenderSlabs[Number(text)-1];
-    if(s.serviceKey==="2") {
-      s.cataloguePrice = text === "3" ? "₹2,000 per Escalation" : "Not listed for this amount slab; subject to review";
-      s.stage="contract_documents";
-      return sendText(from,buildContractPrice(s)+"\n\nPlease send the Tender ID / Name of Work and available contract documents. Reply *DONE* when finished.");
-    }
-    s.stage="contract_detail";return sendText(from,buildContractPrice(s));
-  }
-  if(s.stage==="contract_detail") {
-    const svc=contractServices[s.serviceKey];
-    if(s.serviceKey==="6") {
-      if(!["1","2"].includes(text)) return sendText(from,"Please reply *1* for per-letter service or *2* for unlimited monthly service.");
-      const rates=[["₹2,000 per letter","₹3,000 per month (unlimited letters)"],["₹1,000–₹5,000 per letter","₹8,000 per month (unlimited letters)"],["₹2,000–₹8,000 onwards per letter","₹10,000 onwards per month (unlimited letters)"]];
-      s.workType=text==="1"?"Per letter":"Unlimited letters per month";s.cataloguePrice=rates[Number(s.amountKey)-1][Number(text)-1];
-    } else if(svc.type) {
-      if(!["1","2"].includes(text)) return sendText(from,"Please reply *1* for B&R or *2* for E&M.");
-      s.workType=text==="1"?"B&R":"E&M";const rate=svc.rates[Number(s.amountKey)-1][Number(text)-1];s.cataloguePrice=typeof rate==="number"?money(rate):rate;
-      if(s.serviceKey==="1") s.cataloguePrice += (s.workType==="B&R" ? " per CPM" : " per tender");
-      if(s.serviceKey==="3" || s.serviceKey==="4" || s.serviceKey==="5") s.cataloguePrice += " (service charge)";
-    }
-    s.stage="contract_documents";
-    const docs="Please provide, as applicable:\n1. Tender ID / Name of Work\n2. Copy of Contract Agreement (CA)\n3. Acceptance of Contract (AOC)\n4. Work Order\n5. CA Drawings (where applicable)" + (["4","5"].includes(s.serviceKey)?"\n\n*For Completion Drawings and PSMB, please upload the relevant CA Drawings also.*":"");
-    return sendText(from,`*SELECTED:* ${s.workType}\n*Catalogue charge:* ${s.cataloguePrice}\n\n${docs}\n\nSend the Tender ID / Name of Work and upload available documents. Reply *DONE* when finished.`);
-  }
-  if(s.stage==="tender_documents" || s.stage==="contract_documents") {
-    if(media){s.docs.push(media);return sendText(from,`Document ${s.docs.length} received successfully.\n\nUpload another document or send the Tender ID / Name of Work. Reply *DONE* when finished.`);}
-    if(normalized==="done") {
-      if(!s.workName && !s.docs.length) return sendText(from,"Please provide the Tender ID / Name of Work or upload at least one relevant document before replying DONE.");
-      return submitEnquiry(from,s);
-    }
-    if(!s.workName){s.workName=text;return sendText(from,"Thank you. Now upload relevant tender / contract documents. When finished, reply *DONE*.");}
-    s.notes=[s.notes,text].filter(Boolean).join(" | ");return sendText(from,"Additional details saved. Upload documents or reply *DONE* to submit your enquiry.");
-  }
-  if(s.stage==="submitted") return sendText(from,`Your enquiry *${s.requestId}* has been received and is pending administrator review. We will contact you with the confirmed charges.\n\nReply *MENU* for a new enquiry.`);
-  return sendText(from,mainMenu());
-}
-
-// Premium Spanfolio landing page. WhatsApp is the interactive customer channel.
-app.get("/",(_req,res)=>res.status(200).type("html").send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Spanfolio | Tender & Contract Consultancy</title><style>*{box-sizing:border-box}body{margin:0;background:#f5f8f7;color:#173b3c;font-family:Inter,Arial,sans-serif}.hero{background:#10383a;color:white;padding:48px 22px 58px;border-bottom:6px solid #e45b24}.wrap{max-width:980px;margin:auto}.brand{display:flex;align-items:center;gap:16px}.brand img{width:76px;height:76px;border-radius:12px;background:white}.brand h1{font-size:30px;margin:0}.brand p{margin:5px 0 0;letter-spacing:1.3px;font-size:12px}.hero h2{font-size:clamp(30px,5vw,48px);line-height:1.1;margin:44px 0 14px}.hero .lead{font-size:17px;line-height:1.7;color:#d9e9e6;max-width:720px}.btn{display:inline-block;margin-top:20px;padding:14px 22px;border-radius:8px;background:#e45b24;color:white;text-decoration:none;font-weight:700}.content{padding:42px 22px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px}.card{background:white;border:1px solid #e0e9e6;border-radius:14px;padding:24px;box-shadow:0 8px 25px #173b3c0a}.card h3{margin:0 0 10px;color:#10383a}.card p{color:#5c6f70;line-height:1.6;margin:0}.foot{padding:24px;text-align:center;color:#6c7d7c;font-size:13px}</style></head><body><header class="hero"><div class="wrap"><div class="brand"><img src="/spanfolio-logo.jpeg" alt="Spanfolio logo"><div><h1>Spanfolio</h1><p>TENDER &amp; CONTRACT CONSULTANCY</p></div></div><h2>Contractor documentation,<br>made simpler.</h2><p class="lead">Online assistance for tender preparation, tender quotation, contract documentation and technical calculations — with clear service options and administrator-reviewed quotations.</p><a class="btn" href="https://wa.me/${cfg.admin || ""}?text=Hello%20Spanfolio" target="_blank" rel="noopener">Enquire on WhatsApp</a></div></header><main class="content wrap"><div class="grid"><section class="card"><h3>Tender services</h3><p>Tender briefs, tender working, full tender quoting and building / tender cost assessment.</p></section><section class="card"><h3>Contract services</h3><p>CPM charts, escalation cost, steel and material calculation, completion drawings, PSMB and CA correspondence.</p></section><section class="card"><h3>Reviewed quotations</h3><p>Choose a service and view catalogue charges on WhatsApp. Final quotation PDFs are issued only after administrator approval.</p></section></div></main><footer class="foot">© ${new Date().getFullYear()} Spanfolio · Tender &amp; Contract Consultancy</footer></body></html>`));
-app.get("/spanfolio-logo.jpeg",(_req,res)=>{const p=path.join(process.cwd(),"spanfolio-logo.jpeg");if(fs.existsSync(p))return res.sendFile(p);res.sendStatus(404);});
-app.get("/health",(_req,res)=>res.json({ok:true,service:"Spanfolio WhatsApp Assistant",webhook:"/webhook",graphApi:cfg.api,adminConfigured:Boolean(cfg.admin),metaConfigured:Boolean(cfg.token&&cfg.phoneId&&cfg.appSecret&&cfg.verifyToken),pendingRequests:[...requests.values()].filter(x=>x.status==="pending").length,storage:"In-memory; pending enquiries reset when the service restarts"}));
-app.get("/privacy",(_req,res)=>res.type("html").send(`<!doctype html><html><head><meta charset="utf-8"><title>Privacy Policy – Spanfolio</title></head><body style="font-family:Arial;max-width:760px;margin:40px auto;line-height:1.6;padding:0 18px"><h1>Privacy Policy</h1><p>Spanfolio uses WhatsApp to receive service selections, contact details, project information and documents voluntarily submitted by customers. Information is used to review enquiries, prepare quotations and deliver requested consultancy services. Information is not sold. Customers may request access, correction or deletion by contacting Spanfolio through its business WhatsApp number, subject to applicable legal record-keeping requirements.</p></body></html>`));
-app.get("/data-deletion",(_req,res)=>res.type("html").send(`<h1>Data deletion request</h1><p>Send DELETE MY DATA to Spanfolio through the same WhatsApp number used for your enquiry. Requests are reviewed subject to applicable legal and record-keeping requirements.</p>`));
-app.get("/webhook",(req,res)=>{const mode=req.query["hub.mode"],token=req.query["hub.verify_token"],challenge=req.query["hub.challenge"];if(mode==="subscribe"&&cfg.verifyToken&&token===cfg.verifyToken&&challenge!==undefined)return res.status(200).type("text/plain").send(String(challenge));return res.sendStatus(403);});
-app.post("/webhook",(req,res)=>{if(!verifyMetaSignature(req))return res.sendStatus(403);res.sendStatus(200);for(const entry of req.body?.entry||[])for(const change of entry.changes||[]){const value=change.value||{};const contacts=value.contacts||[];for(const message of value.messages||[]){if(!message.id||processed.has(message.id))continue;processed.set(message.id,Date.now());const from=digits(message.from);const contact=contacts.find(c=>digits(c.wa_id)===from);handle(message,contact).catch(e=>console.error("MESSAGE HANDLER ERROR",e.stack||e));}}});
-app.use((_req,res)=>res.status(404).type("text/plain").send("Not Found"));
-setInterval(()=>{const cutoff=Date.now()-24*60*60*1000;for(const [k,v] of sessions)if(v.updated<cutoff)sessions.delete(k);const old=Date.now()-60*60*1000;for(const [k,v] of processed)if(v<old)processed.delete(k);},15*60*1000).unref();
-const PORT=process.env.PORT||10000;
-app.listen(PORT,"0.0.0.0",()=>console.log(`Spanfolio WhatsApp assistant listening on ${PORT}; Meta configured: ${Boolean(cfg.token&&cfg.phoneId&&cfg.appSecret&&cfg.verifyToken)}; admin configured: ${Boolean(cfg.admin)}`));
+import 'dotenv/config';
+import express from 'express';
+import pg from 'pg';
+import PDFDocument from 'pdfkit';
+import fs from 'node:fs';
+import path from 'node:path';
+import {createHmac,timingSafeEqual,randomBytes,randomUUID} from 'node:crypto';
+const app=express(); const env=process.env; const digits=v=>String(v||'').replace(/\D/g,'');
+const base=(env.RENDER_EXTERNAL_URL||env.PUBLIC_URL||'https://spanfolio-v2-files.onrender.com').replace(/\/$/,'');
+const admin=digits(env.ADMIN_WHATSAPP_NUMBER); const api=env.GRAPH_API_VERSION||'v27.0';
+for(const k of ['DATABASE_URL','ADMIN_PASSWORD','VERIFY_TOKEN','META_APP_SECRET','WHATSAPP_TOKEN','PHONE_NUMBER_ID']) if(!env[k]) throw Error(`Missing ${k}`);
+if(env.ADMIN_PASSWORD.length<16) throw Error('ADMIN_PASSWORD must have at least 16 characters');
+const db=new pg.Pool({connectionString:env.DATABASE_URL});
+await db.query(`CREATE TABLE IF NOT EXISTS spf3_requests(id text PRIMARY KEY, customer text NOT NULL, data jsonb NOT NULL, created timestamptz DEFAULT now()); CREATE TABLE IF NOT EXISTS spf3_sessions(customer text PRIMARY KEY, data jsonb NOT NULL); CREATE TABLE IF NOT EXISTS spf3_events(id text PRIMARY KEY, payload jsonb NOT NULL, state text NOT NULL DEFAULT 'queued', tries integer NOT NULL DEFAULT 0, next_try timestamptz DEFAULT now()); CREATE TABLE IF NOT EXISTS spf4_payment_qr(id text PRIMARY KEY, mime text NOT NULL, image bytea NOT NULL, created timestamptz NOT NULL DEFAULT now()); CREATE TABLE IF NOT EXISTS spf4_settings(key text PRIMARY KEY, value text NOT NULL);`);
+app.disable('x-powered-by'); app.use((req,res,next)=>{res.set({'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Cache-Control':'no-store'});next()});
+app.use(express.json({limit:'2mb',verify:(req,res,b)=>req.rawBody=Buffer.from(b)})); app.use(express.urlencoded({extended:false,limit:'50kb'}));
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const same=(a,b)=>{const x=Buffer.from(String(a||'')),y=Buffer.from(String(b||''));return x.length===y.length&&timingSafeEqual(x,y)};
+const signature=req=>same(req.get('x-hub-signature-256'),'sha256='+createHmac('sha256',env.META_APP_SECRET).update(req.rawBody||Buffer.alloc(0)).digest('hex'));
+const money=v=>'₹'+Number(v).toLocaleString('en-IN',{maximumFractionDigits:2});
+async function graph(p,body){const r=await fetch(`https://graph.facebook.com/${api}/${p}`,{headers:{Authorization:`Bearer ${env.WHATSAPP_TOKEN}`,...(body&&!(body instanceof FormData)?{'Content-Type':'application/json'}:{})},...(body?{method:'POST',body:body instanceof FormData?body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(25000)});const data=await r.json();if(!r.ok)throw Error(`Meta ${r.status}: ${data.error?.message||'request failed'}`);return data}
+const send=(to,payload)=>graph(`${digits(env.PHONE_NUMBER_ID)}/messages`,{messaging_product:'whatsapp',recipient_type:'individual',to,type:payload.type,...payload});
+const text=(to,body)=>send(to,{type:'text',text:{body,preview_url:false}});
+async function menu(to,body,choices,button='Select option',forceList=false){const rows=choices.map(([id,title,description])=>({id,title,...(description?{description}:{})}));const list=forceList||rows.length>3||rows.some(r=>r.title.length>20);if(list){return send(to,{type:'interactive',interactive:{type:'list',body:{text:body},action:{button,sections:[{title:'Options',rows}]}}})}return send(to,{type:'interactive',interactive:{type:'button',body:{text:body},action:{buttons:rows.map(({id,title})=>({type:'reply',reply:{id,title}}))}}})}
+const tender=[['Tender Brief','Tender Accessories / Tender Brief','Item of Work; Brief Specifications; Quotations; Rate Analysis Performa',[[300,200,100],[500,300,200],[5000,3000,2000]],false],['Tender Working','Tender Working','Summary of Items; Costing of Lump Sum Items; PDF and Excel Sheets',[[3000,2000,1000],[5000,3000,2000],[5000,3000,2000]],true],['Full Tender Quoting','Full Tender Quoting','Summary of Items; Costing of Lump Sum Items; PDF and Excel Sheets',[[4000,3000,1500],[7000,5000,3000],[8000,5000,3500]],true],['Tender Cost Assessment','Building / Tender Cost Assessment','Costing Details',[[200,150,100],[300,200,150],[1500,1000,800]],true]];
+const contract=[['CPM Chart','CPM Chart','AutoCAD File and PDF',[[2000,3000],[5000,8000],[8000,10000]]],['Escalation Cost','Escalation Cost','Excel and PDF',null],['Material Calculation','Steel and Material Calculation','Excel and PDF',[[2000,3000],[5000,8000],[8000,10000]]],['Completion Drawings','Completion Drawings','AutoCAD File and PDF',[[2000,3000],[5000,8000],[8000,10000]]],['PSMB','PSMB','Excel Sheets and PDF',[[2000,3000],[5000,8000],['8000 onwards','10000 onwards']]],['CA Correspondence','CA Correspondence','Excel Sheets and PDF',null]];
+const slabs=['Up to ₹50 lakh','Above ₹50 lakh up to ₹2 crore','Above ₹2 crore'];const packages=['5 Tenders','10 Tenders','100 Tenders / Unlimited (where available)'];
+const main=[['main:t','Tender Services','Tender briefs, costing and quoting'],['main:c','Contract Services','CPM, escalation, drawings and documentation'],['main:track','Track My Request','Check your existing requests'],['main:catalogue','Service Catalogue','Browse all services'],['main:check','Document Checklist','Documents needed for your enquiry'],['main:payment','Quotation & Payment','View approved quotation and payment'],['main:faq','FAQs','Common questions'],['main:help','Talk to Representative','Send a support enquiry']];
+async function getSession(c){return (await db.query('SELECT data FROM spf3_sessions WHERE customer=$1',[c])).rows[0]?.data||{stage:'main',docs:[]}}
+async function saveSession(c,s){await db.query('INSERT INTO spf3_sessions VALUES($1,$2) ON CONFLICT(customer) DO UPDATE SET data=excluded.data',[c,s])}
+async function saveRequest(r){await db.query('INSERT INTO spf3_requests(id,customer,data) VALUES($1,$2,$3) ON CONFLICT(id) DO UPDATE SET data=excluded.data',[r.id,r.customer,r])}
+async function getRequest(id){return (await db.query('SELECT data FROM spf3_requests WHERE id=$1',[id])).rows[0]?.data}
+async function customerRequests(c){return (await db.query('SELECT data FROM spf3_requests WHERE customer=$1 ORDER BY created DESC LIMIT 10',[c])).rows.map(x=>x.data)}
+const reset=s=>({stage:'main',name:s.name,docs:[]});
+async function showMain(c,s){await saveSession(c,reset(s));return menu(c,`*Welcome to Spanfolio!* 👋\n\nTender & Contract Consultancy\nProfessional assistance for tender preparation, costing and contract documentation.\n\nHow can we help you today?`,main,'Explore Services',true)}
+async function showStage(c,s){const cat=s.category==='Tender'?tender:contract;switch(s.stage){case 'service':return menu(c,`*${s.category} Services*\nChoose the service you need.`,cat.map((x,i)=>[`svc:${i}`,x[0],x[2].slice(0,72)]).concat([['main:menu','Main Menu']]),'Select Service',true);case 'amount':return menu(c,`*${s.service}*\n${s.deliverables}\n\nSelect the estimated ${s.category.toLowerCase()} value.`,[['amt:0','Up to ₹50 Lakh'],['amt:1','₹50 Lakh – ₹2 Cr'],['amt:2','Above ₹2 Cr']]);case 'package':return menu(c,'*Select Your Package*\nChoose the number of tenders.',[['pkg:0','5 Tenders'],['pkg:1','10 Tenders'],['pkg:2','100 / Unlimited']]);case 'type':return menu(c,'*Choose the work / service type*',s.index===5?[['type:0','Per Letter'],['type:1','Monthly Unlimited']]:[['type:0','B&R'],['type:1','E&M']]);case 'documents':return menu(c,`*${s.service}*\n${s.amountSlab||''}${s.package?'\nPackage: '+s.package:''}${s.workType?'\nType: '+s.workType:''}\n${s.cataloguePrice?'Catalogue: '+s.cataloguePrice:''}\n\nSend the Tender ID / Name of Work, and attach available documents. Final fee will be approved by our team.\n${s.workName?'Work: '+s.workName+'\n':''}Documents received: ${s.docs.length}`, [['doc:submit','Submit Enquiry'],['main:check','Document Checklist'],['main:menu','Main Menu']]);default:return showMain(c,s)}}
+const paymentUrl=r=>`${base}/pay/${r.payToken}`;
+function quoteMessage(r){return `*Spanfolio — Quotation approved*\nRequest: ${r.id}\nService: ${r.service}\nApproved amount: *${money(r.fees.total)}*\n\nOpen your payment page: ${paymentUrl(r)}\nComplete your details, scan the payment QR, and submit the transaction reference on the page. Payment is confirmed only after our team verifies receipt.`}
+async function notifyApproved(r){await text(r.customer,quoteMessage(r));try{const pdf=await quoteBuffer(r);const form=new FormData();form.append('messaging_product','whatsapp');form.append('type','application/pdf');form.append('file',new Blob([pdf],{type:'application/pdf'}),`${r.id}-quotation.pdf`);const media=await graph(`${digits(env.PHONE_NUMBER_ID)}/media`,form);await send(r.customer,{type:'document',document:{id:media.id,filename:`${r.id}-quotation.pdf`}})}catch(e){console.error('Quotation PDF sending failed:',e.message)}}
+async function showRequests(c,onlyPay=false){let rows=await customerRequests(c);if(onlyPay)rows=rows.filter(r=>r.fees);if(!rows.length)return text(c,'No matching requests found. Send MENU to explore services.');return menu(c,'Select a request to view its details.',rows.slice(0,9).map(r=>[`req:${r.id}`,r.id.slice(0,24),`${r.service} · ${r.status}`.slice(0,72)]).concat([['main:menu','Main Menu']]),'View Requests',true)}
+async function submit(c,s){if(!s.workName&&!s.docs.length)return text(c,'Please enter the Tender ID / Name of Work or attach a relevant document before submitting.');const id='SPF-'+new Date().toISOString().slice(0,10).replaceAll('-','')+'-'+randomBytes(4).toString('hex').toUpperCase();const r={...s,id,customer:c,status:'Pending review',createdAt:new Date().toISOString(),payToken:randomBytes(24).toString('hex')};await saveRequest(r);await saveSession(c,{...reset(s),stage:'submitted',requestId:id});await text(c,`*Enquiry received ✅*\nRequest ID: ${id}\nService: ${r.service}\nDocuments: ${r.docs.length}\n\nOur team will review and send the final quotation. No payment is due until approval. Send MENU to view your requests.`);if(admin&&admin!==c){try{await text(admin,`New Spanfolio enquiry: ${id}\n${r.service}\nReview: ${base}/admin`)}catch(e){console.error('Admin alert failed:',e.message)}}}
+async function handle(m,contact){const c=digits(m.from);if(!c)return;let s=await getSession(c);s.name=contact?.profile?.name||s.name||'';const raw=(m.text?.body||'').trim(),low=raw.toLowerCase();const action=m.interactive?.button_reply?.id||m.interactive?.list_reply?.id||'';const choice=action||raw; if(/^(hi|hello|start|menu|0)$/i.test(raw)||/^hi[, !]/i.test(raw)||action==='main:menu')return showMain(c,s);
+if(/^PAYMENT\s+/i.test(raw)){const [,id]=raw.split(/\s+/);const r=await getRequest(id);if(!r||r.customer!==c||!r.fees)return text(c,'Select Quotation & Payment from MENU to find your approved request.');if(r.status==='Payment submitted')return text(c,'Payment reference received. Please wait for verification; do not pay again.');if(r.status!=='Awaiting payment')return text(c,`Request ${r.id}: ${r.status}.`);return text(c,`Complete your payment details and submit the transaction reference here: ${paymentUrl(r)}`)}
+if(action.startsWith('req:')){const r=await getRequest(action.slice(4));if(!r||r.customer!==c)return text(c,'Request not found.');return text(c,`*${r.id}*\nService: ${r.service}\nStatus: ${r.status}${r.fees?'\nApproved amount: '+money(r.fees.total):''}${r.fees&&['Awaiting payment','Payment submitted'].includes(r.status)?'\nPayment link: '+paymentUrl(r):''}`)}
+if(action==='main:track'||action==='main:payment')return showRequests(c,action==='main:payment');if(action==='main:catalogue')return text(c,`*Tender services*\n${tender.map(x=>'• '+x[1]).join('\n')}\n\n*Contract services*\n${contract.map(x=>'• '+x[1]).join('\n')}\n\nSend MENU to select.`);if(action==='main:check')return text(c,'*Document checklist*\nTender: Tender ID / NIT, BOQ, specifications, drawings if applicable.\nContract: CA, AOC, work order, drawings and relevant correspondence as applicable.\nSend available files here while creating an enquiry.');if(action==='main:faq')return text(c,'*FAQs*\nFinal charges? Confirmed after document review.\nWhen to pay? Only after approval.\nDelivery? As confirmed by our team.\nTrack? Select Track My Request from MENU.');if(action==='main:help'){s={...reset(s),stage:'support',category:'Support',service:'Representative assistance',docs:[]};await saveSession(c,s);return text(c,'Please describe your requirement. We will register a support enquiry.')}
+if(s.stage==='support'&&raw){s.workName=raw;return submit(c,s)}
+if(action==='main:t'||action==='main:c'||(s.stage==='main'&&['1','2'].includes(raw))){s={...reset(s),stage:'service',category:action==='main:t'||raw==='1'?'Tender':'Contract'};await saveSession(c,s);return showStage(c,s)}
+const idx=(prefix,max)=>{const n=choice.startsWith(prefix+':')?Number(choice.split(':')[1]):/^[1-9]$/.test(raw)?Number(raw)-1:-1;return Number.isInteger(n)&&n>=0&&n<max?n:-1};
+if(s.stage==='service'){const cat=s.category==='Tender'?tender:contract;const i=idx('svc',cat.length);if(i<0)return showStage(c,s);s.index=i;s.service=cat[i][1];s.deliverables=cat[i][2];s.stage='amount'}else if(s.stage==='amount'){const i=idx('amt',3);if(i<0)return showStage(c,s);s.amount=i;s.amountSlab=slabs[i];s.stage=s.category==='Tender'?'package':'type';if(s.category==='Contract'&&s.index===1){s.stage='documents';s.cataloguePrice=i===2?'₹2,000 per escalation':'Subject to review (not listed for this slab)'}}else if(s.stage==='package'){const i=idx('pkg',3);if(i<0)return showStage(c,s);s.package=packages[i];const svc=tender[s.index];s.cataloguePrice=money(svc[3][s.amount][i])+' per tender'+(svc[4]&&s.amount>0?' + applicable lump-sum charges':'')+([1,2,3].includes(s.index)&&i===2&&s.amount===0?' (5 months, 3 GE offices)':'');s.stage='documents'}else if(s.stage==='type'){const i=idx('type',2);if(i<0)return showStage(c,s);s.workType=s.index===5?['Per letter','Unlimited letters per month'][i]:['B&R','E&M'][i];const rates=[['₹2,000 per letter','₹3,000 per month'],['₹1,000–₹5,000 per letter','₹8,000 per month'],['₹2,000–₹8,000 onwards per letter','₹10,000 onwards per month']];const price=s.index===5?rates[s.amount][i]:contract[s.index][3][s.amount][i];s.cataloguePrice=typeof price==='number'?money(price):price;s.stage='documents'}else if(s.stage==='documents'){if(action==='doc:submit'||low==='done')return submit(c,s);const med=m.document||m.image;if(med){s.docs.push({id:med.id,type:m.document?'document':'image',name:med.filename||'Image'});}else if(raw){if(!s.workName)s.workName=raw;else s.notes=[s.notes,raw].filter(Boolean).join(' | ')}else return text(c,'Please send text, a PDF or an image.');}else return showMain(c,s);await saveSession(c,s);return showStage(c,s)}
+app.get('/webhook',(req,res)=>req.query['hub.mode']==='subscribe'&&same(req.query['hub.verify_token'],env.VERIFY_TOKEN)?res.status(200).send(String(req.query['hub.challenge']||'')):res.sendStatus(403));
+app.post('/webhook',async(req,res)=>{if(!signature(req))return res.sendStatus(403);try{for(const e of req.body.entry||[])for(const ch of e.changes||[]){const v=ch.value||{};if(String(v.metadata?.phone_number_id)!==digits(env.PHONE_NUMBER_ID))continue;for(const m of v.messages||[]){if(!m.id)continue;await db.query('INSERT INTO spf3_events(id,payload) VALUES($1,$2) ON CONFLICT DO NOTHING',[m.id,{m,contact:v.contacts?.find(c=>c.wa_id===m.from)}])}}res.sendStatus(200);void pump()}catch(e){console.error('Webhook DB failure',e.message);res.sendStatus(503)}});
+let busy=false,rerun=false;async function pump(){if(busy){rerun=true;return}busy=true;rerun=false;try{const client=await db.connect();let row;try{await client.query('BEGIN');row=(await client.query("SELECT * FROM spf3_events WHERE state='queued' AND next_try<=now() ORDER BY next_try LIMIT 1 FOR UPDATE SKIP LOCKED")).rows[0];if(row)await client.query("UPDATE spf3_events SET state='processing',next_try=now()+interval '5 minutes' WHERE id=$1",[row.id]);await client.query('COMMIT')}catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}if(row){rerun=true;try{await handle(row.payload.m,row.payload.contact);await db.query("UPDATE spf3_events SET state='done',payload='{}' WHERE id=$1",[row.id])}catch(e){console.error('Message processing failed',e.message);await db.query("UPDATE spf3_events SET state='failed',tries=tries+1 WHERE id=$1",[row.id])}}}catch(e){console.error('Queue failure',e.message)}finally{busy=false;if(rerun)setImmediate(()=>void pump())}}
+// Drain queued events on startup and incoming webhooks, rather than keeping Neon awake with polling.
+setImmediate(()=>void pump());
+const csrf=createHmac('sha256',env.ADMIN_PASSWORD).update('spanfolio-admin-csrf-v3').digest('hex');
+function auth(req,res,next){let u='',p='';try{const b=Buffer.from((req.get('authorization')||'').replace(/^Basic /i,''),'base64').toString();const i=b.indexOf(':');u=b.slice(0,i);p=b.slice(i+1)}catch{}if(!same(u,env.ADMIN_USERNAME||'admin')||!same(p,env.ADMIN_PASSWORD)){res.set('WWW-Authenticate','Basic realm="Spanfolio Admin"');return res.status(401).send('Administrator login required')}if(req.method==='POST'&&!same(req.body.csrf,csrf))return res.sendStatus(403);next()}
+const wrap=fn=>(req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next);
+const css=`*{box-sizing:border-box}body{margin:0;font:15px system-ui,Arial;color:#173b3c;background:#f1f5f4}header{background:#10383a;color:#fff;padding:20px max(20px,calc((100vw - 1200px)/2));border-bottom:4px solid #e45b24}header h1{margin:0;font-size:24px}header p{margin:5px 0;color:#dce9e7}main{max-width:1200px;margin:auto;padding:24px 18px}a{color:#176c65}section{background:#fff;border:1px solid #dce5e1;border-radius:12px;padding:20px;margin-bottom:18px}h2,h3{margin:0 0 14px}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px;margin:16px 0}.stats section{margin:0}.stats strong{font-size:28px;display:block}.muted{color:#657675;font-size:13px}.table{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left}td,th{padding:12px 9px;border-bottom:1px solid #e2e9e6;vertical-align:top}th{font-size:12px;color:#5b706b}label{display:block;margin:12px 0 6px;font-weight:600}input,select,textarea{width:100%;padding:10px;border:1px solid #bfcfc9;border-radius:7px;font:inherit}button,.btn{background:#176c65;color:#fff;border:0;border-radius:7px;padding:11px 16px;display:inline-block;text-decoration:none;font-weight:700;cursor:pointer;margin-top:12px}button.secondary,.secondary{background:#e7efed;color:#173b3c}.pill{border-radius:20px;background:#e8f0ed;display:inline-block;padding:5px 9px;font-size:12px;white-space:nowrap}.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.fee{font-size:28px;font-weight:bold}.warn{background:#fff6e8;padding:12px;border-radius:7px;color:#775014}.details{white-space:pre-wrap;overflow-wrap:anywhere}header .brand{display:flex;align-items:center;gap:14px}header .brand img{width:54px;height:54px;object-fit:contain;background:white;border-radius:9px;padding:4px}.payment-wrap{max-width:660px;margin:auto}.qr-box{text-align:center;background:#f7faf9;border:1px solid #dce5e1;border-radius:12px;padding:18px;margin:18px 0}.qr-box img{display:block;width:100%;max-width:300px;height:auto;margin:12px auto;background:#fff;padding:10px;border-radius:8px}.amount-card{background:#eaf4ef;padding:18px;border-radius:10px;margin:14px 0}.payment-wrap input[readonly]{background:#f1f5f4;color:#405d5c}.payment-wrap button{width:100%}.nav{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:18px}.small{overflow-wrap:anywhere}footer{font-size:12px;color:#657675;text-align:center;margin:28px}.small{font-size:13px} @media(max-width:600px){main{padding:12px}section{padding:14px}}`;
+const page=(title,body)=>`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)} | Spanfolio</title><style>${css}</style></head><body><header><div class="brand">${fs.existsSync('spanfolio-logo.jpeg')?'<img src="/spanfolio-logo.jpeg" alt="Spanfolio logo">':''}<div><h1>Spanfolio</h1><p>Tender &amp; Contract Consultancy</p></div></div></header><main>${body}</main><footer>Spanfolio · Customer service and order management</footer></body></html>`;
+const hidden=`<input type="hidden" name="csrf" value="${csrf}">`;
+const pair=(k,v)=>`<p><span class="muted">${esc(k)}</span><br><span class="details">${esc(v||'—')}</span></p>`;
+const form=(r,action,inside)=>`<form method="post" action="/admin/request/${encodeURIComponent(r.id)}/${action}">${hidden}${inside}</form>`;
+app.get('/admin',auth,wrap(async(req,res)=>{const rows=(await db.query('SELECT data FROM spf3_requests ORDER BY created DESC LIMIT 500')).rows.map(x=>x.data);const q=String(req.query.q||'').toLowerCase();const status=String(req.query.status||'');const filtered=rows.filter(r=>(!status||r.status===status)&&(!q||[r.id,r.name,r.customer,r.workName,r.service].some(x=>String(x||'').toLowerCase().includes(q))));const states=['Pending review','Awaiting payment','Payment submitted','Paid','In progress','Completed','Review required'];res.type('html').send(page('Admin',`<div class="nav"><a class="btn secondary" href="/admin/payment-settings">Payment QR settings</a></div><h2>Customer Requests</h2><div class="stats">${[['All requests',rows.length],['Pending review',rows.filter(r=>r.status==='Pending review').length],['Awaiting payment',rows.filter(r=>r.status==='Awaiting payment').length],['Payment to verify',rows.filter(r=>r.status==='Payment submitted').length],['Paid / active',rows.filter(r=>['Paid','In progress'].includes(r.status)).length]].map(([k,v])=>`<section><span class="muted">${k}</span><strong>${v}</strong></section>`).join('')}</div><section><form method="get"><div class="cols"><div><label>Search requests</label><input name="q" value="${esc(req.query.q)}" placeholder="Name, phone, ID or work"></div><div><label>Status</label><select name="status"><option value="">All statuses</option>${states.map(s=>`<option${status===s?' selected':''}>${s}</option>`).join('')}</select></div></div><button>Filter</button> <a class="btn secondary" href="/admin">Reset</a></form></section><section class="table"><table><thead><tr><th>Request / date</th><th>Customer</th><th>Service / work</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead><tbody>${filtered.map(r=>`<tr><td>${esc(r.id)}<br><span class="muted">${esc(r.createdAt?.slice(0,10))}</span></td><td>${esc(r.name)}<br>+${esc(r.customer)}</td><td>${esc(r.service)}<br><span class="muted">${esc(r.workName)}</span></td><td>${r.fees?money(r.fees.total):'Pending'}</td><td><span class="pill">${esc(r.status)}</span></td><td><a href="/admin/request/${encodeURIComponent(r.id)}">Open</a></td></tr>`).join('')||'<tr><td colspan="6">No requests found.</td></tr>'}</tbody></table><p class="muted">Showing up to 500 most recent requests.</p></section>`))}));
+app.get('/admin/request/:id',auth,wrap(async(req,res)=>{const r=await getRequest(req.params.id);if(!r)return res.sendStatus(404);res.type('html').send(page(r.id,`<a href="/admin">← All requests</a><h2 style="margin-top:16px">${esc(r.id)} <span class="pill">${esc(r.status)}</span></h2><section><h3>Customer &amp; work details</h3><div class="cols">${pair('Customer',r.name)}${pair('WhatsApp','+'+r.customer)}${pair('Service',r.service)}${pair('Tender / CA value',r.amountSlab)}${pair('Package / type',r.package||r.workType)}${pair('Catalogue charge',r.cataloguePrice)}${pair('Tender ID / work',r.workName)}${pair('Notes',r.notes)}${pair('Deliverables',r.deliverables)}</div><h3>Documents (${r.docs?.length||0})</h3>${(r.docs||[]).map((d,i)=>`<p><a href="/admin/request/${encodeURIComponent(r.id)}/document/${i}">${esc(d.name||'Document '+(i+1))}</a></p>`).join('')||'<p>No files submitted.</p>'}</section>${['Pending review','Review required'].includes(r.status)?`<section><h3>Approve quotation</h3><p class="small">Before approving, upload your verified payment QR in <a href="/admin/payment-settings">Payment QR settings</a>.</p>${form(r,'approve',`<div class="cols"><div><label>Service fee (₹)</label><input name="fee" type="number" min="0" step="0.01" required></div><div><label>Additional charges (₹)</label><input name="additional" type="number" min="0" step="0.01" value="0" required></div><div><label>GST amount (₹)</label><input name="gst" type="number" min="0" step="0.01" value="0" required></div></div><label>Delivery estimate / scope note</label><textarea name="note" maxlength="1000"></textarea><button>Approve &amp; Send Payment Link</button>`)}${form(r,'review','<label>Reason / documents required</label><textarea name="note" required maxlength="1000"></textarea><button class="secondary">Request further details</button>')}</section>`:''}${r.fees?`<section><h3>Approved quotation</h3><div class="fee">${money(r.fees.total)}</div>${pair('Notification status',r.notification||'Not yet sent')}${pair('Scope / delivery',r.adminNote)}<p><a href="/admin/request/${encodeURIComponent(r.id)}/quote.pdf">Download quotation PDF</a></p>${['Awaiting payment','Payment submitted'].includes(r.status)?`<p><a href="${esc(paymentUrl(r))}">Customer payment page</a></p>${form(r,'resend','<button class="secondary">Resend approved amount &amp; link</button>')}<h3>Verify payment</h3>${pair('Customer payment reference',r.utr)}${pair('Payer name',r.payer?.name)}${pair('Payer mobile',r.payer?.mobile)}${pair('Payer email',r.payer?.email)}${pair('Reference submitted at',r.paymentSubmittedAt)}<p class="warn">Check the actual credit in your bank or UPI app. A UTR or screenshot alone is not proof of payment.</p>${form(r,'paid','<label>Verified transaction reference</label><input name="utr" required maxlength="150"><label><input type="checkbox" name="verified" value="yes" required style="width:auto"> I independently verified receipt of the full approved amount.</label><button>Mark Paid</button>')}`:''}${['Paid','In progress'].includes(r.status)?form(r,'progress','<label>Work status</label><select name="status"><option>In progress</option><option>Completed</option></select><button>Update status</button>'):''}</section>`:''}`))}));
+function fillQuote(r,doc){if(fs.existsSync('spanfolio-logo.jpeg'))doc.image('spanfolio-logo.jpeg',{fit:[64,64]});doc.fillColor('#10383a').fontSize(26).text('Spanfolio');doc.fontSize(10).text('TENDER & CONTRACT CONSULTANCY');doc.moveDown().fontSize(20).text('Approved quotation');doc.moveDown().fontSize(12).fillColor('#26383a');for(const [k,v] of [['Request',r.id],['Customer',r.name],['Service',r.service],['Work',r.workName],['Value',r.amountSlab],['Package / type',r.package||r.workType],['Scope / delivery',r.adminNote]])doc.text(`${k}: ${v||'-'}`);doc.moveDown();for(const [k,v] of [['Service fee',r.fees.serviceFee],['Additional charges',r.fees.additional],['GST',r.fees.gst],['Approved total',r.fees.total]])doc.text(`${k}: INR ${Number(v).toFixed(2)}`);doc.moveDown().text('Payment is subject to verification.');doc.end()}
+function quoteBuffer(r){return new Promise((resolve,reject)=>{const doc=new PDFDocument({size:'A4',margin:48});const chunks=[];doc.on('data',x=>chunks.push(x));doc.on('end',()=>resolve(Buffer.concat(chunks)));doc.on('error',reject);fillQuote(r,doc)})}
+async function quotePdf(r,res){const pdf=await quoteBuffer(r);res.type('application/pdf').set('Content-Disposition',`attachment; filename="${r.id}-quotation.pdf"`).send(pdf)}
+app.get('/admin/request/:id/quote.pdf',auth,wrap(async(req,res)=>{const r=await getRequest(req.params.id);if(!r?.fees)return res.sendStatus(404);await quotePdf(r,res)}));
+app.get('/admin/request/:id/document/:n',auth,wrap(async(req,res)=>{const r=await getRequest(req.params.id),d=r?.docs?.[Number(req.params.n)];if(!d)return res.sendStatus(404);const meta=await graph(d.id);const u=new URL(meta.url);if(u.protocol!=='https:'||!['facebook.com','fbcdn.net','fbsbx.com'].some(h=>u.hostname===h||u.hostname.endsWith('.'+h)))throw Error('Unexpected media host');const file=await fetch(u,{headers:{Authorization:`Bearer ${env.WHATSAPP_TOKEN}`},redirect:'error',signal:AbortSignal.timeout(30000)});if(!file.ok)return res.status(410).send('File no longer available from Meta. Ask customer to resend.');res.type('application/octet-stream').set('Content-Disposition','attachment; filename="customer-document"');res.send(Buffer.from(await file.arrayBuffer()))}));
+// Serialize competing approvals and status changes using a row lock.
+app.post('/admin/request/:id/:action',auth,wrap(async(req,res)=>{const client=await db.connect();let r,notify='';try{await client.query('BEGIN');r=(await client.query('SELECT data FROM spf3_requests WHERE id=$1 FOR UPDATE',[req.params.id])).rows[0]?.data;if(!r){await client.query('ROLLBACK');return res.sendStatus(404)}const a=req.params.action;const pending=['Pending review','Review required'].includes(r.status);if(a==='approve'&&pending){const raw=[req.body.fee,req.body.additional,req.body.gst];const f=raw.map(Number);if(raw.some(x=>x==null||x==='')||f.some(x=>!Number.isFinite(x)||x<0||x>100000000)||f.reduce((a,b)=>a+b,0)<=0){await client.query('ROLLBACK');return res.status(400).send('Enter valid positive total charges.')}const qrId=(await client.query("SELECT value FROM spf4_settings WHERE key='current_qr'")).rows[0]?.value;if(!qrId){await client.query('ROLLBACK');return res.status(409).type('html').send(page('QR required','<section><h2>Upload a payment QR first</h2><p>No quotation was approved. <a href="/admin/payment-settings">Open payment settings</a> and upload your verified QR, then return to the request.</p></section>'))}r.qrId=qrId;const [serviceFee,additional,gst]=f.map(n=>Math.round(n*100)/100);r.fees={serviceFee,additional,gst,total:Math.round((serviceFee+additional+gst)*100)/100};r.status='Awaiting payment';r.adminNote=String(req.body.note||'').slice(0,1000);r.notification='Pending';notify='quote'}else if(a==='review'&&pending){r.status='Review required';r.adminNote=String(req.body.note||'').slice(0,1000);notify='review'}else if(a==='resend'&&r.fees&&['Awaiting payment','Payment submitted'].includes(r.status)){notify='quote'}else if(a==='paid'&&r.fees&&['Awaiting payment','Payment submitted'].includes(r.status)&&req.body.verified==='yes'&&String(req.body.utr||'').trim()){r.status='Paid';r.utrVerified=String(req.body.utr).slice(0,150);r.paidAt=new Date().toISOString();notify='paid'}else if(a==='progress'&&['Paid','In progress'].includes(r.status)&&['In progress','Completed'].includes(req.body.status)){r.status=req.body.status;notify='progress'}else{await client.query('ROLLBACK');return res.status(409).send('Action is not allowed for this request status.')}await client.query('UPDATE spf3_requests SET data=$2 WHERE id=$1',[r.id,r]);await client.query('COMMIT')}catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}try{if(notify==='quote')await notifyApproved(r);else if(notify==='review')await text(r.customer,`Request ${r.id}: More information is required. ${r.adminNote}`);else if(notify==='paid')await text(r.customer,`Payment verified ✅\nRequest ${r.id}\nAmount: ${money(r.fees.total)}\nThank you. Your request is confirmed.`);else await text(r.customer,`Request ${r.id}: ${r.status}.`);await db.query("UPDATE spf3_requests SET data=jsonb_set(data,'{notification}',to_jsonb($2::text)) WHERE id=$1",[r.id,'Sent to Meta (delivery not yet confirmed)'])}catch(e){console.error('Customer notification:',e.message);await db.query("UPDATE spf3_requests SET data=jsonb_set(data,'{notification}',to_jsonb($2::text)) WHERE id=$1",[r.id,'Not sent — ask customer to message MENU, then resend if applicable. '+e.message.slice(0,200)])}res.redirect(303,`/admin/request/${encodeURIComponent(r.id)}`)}));
+// QR images are versioned and stored in PostgreSQL, not on Render's temporary disk.
+async function currentQr(){return (await db.query("SELECT q.id,q.mime FROM spf4_settings s JOIN spf4_payment_qr q ON q.id=s.value WHERE s.key='current_qr'")).rows[0]}
+async function qrFor(r){return r.qrId? (await db.query('SELECT id,mime FROM spf4_payment_qr WHERE id=$1',[r.qrId])).rows[0]:currentQr()}
+async function paymentRequest(token){if(!/^[a-f0-9]{48}$/.test(token))return null;return (await db.query("SELECT data FROM spf3_requests WHERE data->>'payToken'=$1",[token])).rows[0]?.data||null}
+app.get('/admin/payment-settings',auth,wrap(async(req,res)=>{const qr=await currentQr();res.type('html').send(page('Payment QR settings',`<a href="/admin">← Customer requests</a><section style="margin-top:16px"><h2>Payment QR settings</h2><p>Upload your verified merchant or bank QR image. Customers will enter the exact approved amount in their payment app.</p>${qr?'<div class="qr-box"><strong>Current payment QR</strong><img src="/admin/payment-qr" alt="Current payment QR"></div>':'<p class="warn">No payment QR configured yet. Upload one before approving requests.</p>'}<form id="qr-upload"><label for="qr-file">QR image (PNG or JPEG, up to 750 KB)</label><input id="qr-file" type="file" accept="image/png,image/jpeg" required><label><input type="checkbox" id="confirm" required style="width:auto"> I verified this QR belongs to the intended payee and can accept variable amounts.</label><button type="submit">Save payment QR</button></form><p id="upload-result" role="status"></p><p class="muted">Replacing the QR affects new approvals. Already approved orders keep their assigned QR. Existing V3 orders without an assigned QR use the current QR.</p></section><script>document.getElementById('qr-upload').addEventListener('submit',async function(e){e.preventDefault();const f=document.getElementById('qr-file').files[0],out=document.getElementById('upload-result'),btn=this.querySelector('button');if(!f||f.size>750*1024){out.textContent='Choose a PNG or JPEG image up to 750 KB.';return}btn.disabled=true;try{const image=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(f)});const response=await fetch('/admin/payment-settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({csrf:'${csrf}',image,confirmed:document.getElementById('confirm').checked})});if(!response.ok)throw Error(await response.text());location.reload()}catch(err){out.textContent='Unable to save QR: '+err.message;btn.disabled=false}})</script>`))}));
+app.post('/admin/payment-settings',auth,wrap(async(req,res)=>{if(req.body.confirmed!==true)return res.status(400).send('Confirm the payee before uploading.');const match=/^data:(image\/(?:png|jpeg));base64,([A-Za-z0-9+/]+={0,2})$/.exec(String(req.body.image||''));if(!match)return res.status(400).send('Only PNG and JPEG images are accepted.');const mime=match[1],image=Buffer.from(match[2],'base64');if(image.length<32||image.length>750*1024)return res.status(400).send('Image must be less than 750 KB.');const png=image.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]));const jpeg=image[0]===255&&image[1]===216&&image[2]===255&&image[image.length-2]===255&&image[image.length-1]===217;if((mime==='image/png'&&!png)||(mime==='image/jpeg'&&!jpeg))return res.status(400).send('Invalid image file.');const id=randomUUID(),client=await db.connect();try{await client.query('BEGIN');await client.query('INSERT INTO spf4_payment_qr(id,mime,image) VALUES($1,$2,$3)',[id,mime,image]);await client.query("INSERT INTO spf4_settings(key,value) VALUES('current_qr',$1) ON CONFLICT(key) DO UPDATE SET value=excluded.value",[id]);await client.query('COMMIT')}catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}res.json({ok:true})}));
+app.get('/admin/payment-qr',auth,wrap(async(req,res)=>{const q=await currentQr();if(!q)return res.sendStatus(404);const row=(await db.query('SELECT mime,image FROM spf4_payment_qr WHERE id=$1',[q.id])).rows[0];if(!row)return res.sendStatus(404);res.type(row.mime).send(row.image)}));
+app.get('/pay/:token/qr',wrap(async(req,res)=>{const r=await paymentRequest(req.params.token);if(!r?.fees||r.status!=='Awaiting payment')return res.sendStatus(404);const q=await qrFor(r);if(!q)return res.sendStatus(404);const row=(await db.query('SELECT mime,image FROM spf4_payment_qr WHERE id=$1',[q.id])).rows[0];if(!row)return res.sendStatus(404);if(req.query.download==='1')res.set('Content-Disposition',`attachment; filename="spanfolio-payment-qr.${row.mime==='image/png'?'png':'jpg'}"`);res.type(row.mime).send(row.image)}));
+app.get('/pay/:token',wrap(async(req,res)=>{const r=await paymentRequest(req.params.token);if(!r?.fees)return res.sendStatus(404);const due=r.status==='Awaiting payment',q=due?await qrFor(r):null;res.type('html').send(page('Order payment',`<div class="payment-wrap"><section><h2>Order payment</h2><p class="muted">Complete your details and pay against your approved quotation.</p><div class="amount-card"><span class="muted">Approved amount payable</span><div class="fee">${money(r.fees.total)}</div><p>${esc(r.service)}</p><span class="pill">${esc(r.status)}</span></div><label>Order ID</label><input value="${esc(r.id)}" readonly>${due?(q?`<form method="post"><label for="payer-name">Full name</label><input id="payer-name" name="name" value="${esc(r.name||'')}" autocomplete="name" maxlength="120" required><label for="payer-mobile">Mobile number</label><input id="payer-mobile" name="mobile" type="tel" value="+${esc(r.customer)}" autocomplete="tel" maxlength="20" required><label for="payer-email">Email ID</label><input id="payer-email" name="email" type="email" autocomplete="email" maxlength="254" required><div class="qr-box"><h3>Scan &amp; pay</h3><p>Pay exactly <strong>${money(r.fees.total)}</strong> using your preferred payment app.</p><img src="/pay/${esc(req.params.token)}/qr" alt="Spanfolio payment QR code"><a href="/pay/${esc(req.params.token)}/qr?download=1" download>Download QR for payment on the same phone</a><p class="small">Open your payment app and scan the QR or import it from your gallery if supported. Verify the recipient in your payment app before paying. Enter the exact approved amount.</p></div><label for="payer-utr">Transaction reference / UTR (after payment)</label><input id="payer-utr" name="utr" required maxlength="150" autocomplete="off"><button>Submit payment details</button><p class="muted">Your name, mobile, email and reference are saved against this order for payment verification. <a href="/privacy">Privacy</a>.</p><p class="warn">Do not share your UPI PIN or OTP. Payment is confirmed only after our team verifies the actual credit.</p></form>`:'<p class="warn">Payment QR is not available yet. Please contact Spanfolio before paying.</p>'):r.status==='Payment submitted'?'<p class="warn">Your payment reference has been submitted. Please wait for verification. Do not pay again.</p>':'<p>No further payment is requested on this page.</p>'}</section></div>`))}));
+app.post('/pay/:token',wrap(async(req,res)=>{const r=await paymentRequest(req.params.token);if(!r?.fees)return res.sendStatus(404);if(r.status!=='Awaiting payment')return res.status(409).send('Payment details already submitted or no payment is due. Do not pay again.');if(!await qrFor(r))return res.status(409).send('Payment QR is not available. Contact Spanfolio.');const name=String(req.body.name||'').trim(),mobile=String(req.body.mobile||'').trim(),email=String(req.body.email||'').trim(),utr=String(req.body.utr||'').trim();if(!name||name.length>120||!/^\+?[0-9][0-9 ()-]{7,19}$/.test(mobile)||digits(mobile).length<8||digits(mobile).length>15||email.length>254||!/^\S+@[^\s@]+\.[^\s@]+$/.test(email)||!utr||utr.length>150)return res.status(400).type('html').send(page('Check details','<section><h2>Check your payment details</h2><p>Enter a valid name, mobile number, email and transaction reference. Return to the previous page and correct the details. Do not pay again.</p></section>'));const result=await db.query("UPDATE spf3_requests SET data=data || $2::jsonb WHERE id=$1 AND data->>'status'='Awaiting payment'",[r.id,JSON.stringify({payer:{name,mobile,email},utr,paymentSubmittedAt:new Date().toISOString(),status:'Payment submitted'})]);if(!result.rowCount)return res.status(409).send('Payment details already submitted or status changed. Do not pay again.');res.redirect(303,`/pay/${req.params.token}`);if(admin&&admin!==r.customer){text(admin,`Payment reference submitted for ${r.id}. Verify actual receipt in the admin portal: ${base}/admin`).catch(e=>console.error('Payment alert failed:',e.message))}}));
+app.get('/health',wrap(async(req,res)=>{await db.query('SELECT 1');res.json({ok:true,service:'Spanfolio WhatsApp Assistant v4',webhook:'/webhook',storage:'PostgreSQL',qrConfigured:Boolean(await currentQr())})}));
+app.get('/',(req,res)=>res.type('html').send(page('Home','<section><h2>Contractor documentation, made simpler.</h2><p>Contact Spanfolio on WhatsApp for tender preparation, costing and contract documentation.</p></section>')));
+app.get('/privacy',(req,res)=>res.type('html').send(page('Privacy','<section><h2>Privacy</h2><p>Customer contact details, enquiry information, payer contact details, payment references and document references are stored to provide requested services, prepare quotations and manage payments. Access is restricted. Contact Spanfolio through the original WhatsApp chat for access, correction or deletion requests, subject to applicable record-keeping requirements.</p></section>')));
+app.get('/data-deletion',(req,res)=>res.type('html').send(page('Data deletion','<section><h2>Data deletion</h2><p>Contact Spanfolio through your original WhatsApp chat to request deletion. We will verify your identity and handle your request subject to applicable record-keeping requirements.</p></section>')));
+app.get('/spanfolio-logo.jpeg',(req,res)=>{const p=path.resolve('spanfolio-logo.jpeg');if(fs.existsSync(p))res.sendFile(p);else res.sendStatus(404)});
+app.use((err,req,res,next)=>{console.error('Request failed:',err.message);if(!res.headersSent)res.status(500).send('Request failed. Check service logs.');else next(err)});
+app.listen(Number(env.PORT||10000),'0.0.0.0',()=>console.log('Spanfolio v4 running with PostgreSQL'));
