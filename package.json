@@ -1,6 +1,6 @@
 {
   "name": "spanfolio-whatsapp-assistant",
-  "version": "8.3.0",
+  "version": "9.0.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -8,12 +8,13 @@
   },
   "scripts": {
     "start": "node server.js",
-    "check": "node --check server.js"
+    "check": "node --check server.js && node --check wa-posters.js"
   },
   "dependencies": {
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "pdfkit": "^0.17.2",
-    "pg": "^8.13.1"
+    "pg": "^8.13.1",
+    "sharp": "^0.34.1"
   }
 }
