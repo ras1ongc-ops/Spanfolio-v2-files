@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {mergeReports,parseTender,registerTenderCentre} from './tender-centre.js';
+const sample=(v,source)=>({fields:{'Estimated cost':[{value:v,source,excerpt:v}]},files:[],boq:[],clauses:[],warnings:[]});
+assert.equal(mergeReports([sample('1','p1'),sample('2','p2'),sample('1','p1')]).fields['Estimated cost'].length,2);
+assert.equal((await parseTender('bad.pdf',Buffer.from('not PDF'))).files[0].status,'Extraction failed');
+const routes=new Map(),queries=[];
+const db={query:async(sql,args)=>{queries.push([sql,args]);if(sql.startsWith('SELECT token_hash'))return{rowCount:0,rows:[]};return{rowCount:1,rows:[]}}};
+await registerTenderCentre({app:{get:(p,...f)=>routes.set('GET '+p,f.at(-1)),post:(p,...f)=>routes.set('POST '+p,f.at(-1))},db,wrap:f=>f,page:(t,b)=>b,esc:s=>s,express:{json:()=>()=>{}},orderLimit:()=>{}});
+const run=async(key,req)=>{const result={};const res={type:()=>res,send:v=>(result.body=v,res),status:v=>(result.status=v,res),sendStatus:v=>(result.status=v,res),json:v=>(result.body=v,res)};await routes.get(key)(req,res);return result};
+assert.equal((await run('GET /tenders/w/:token',{params:{token:'bad'}})).status,404);
+assert.equal((await run('GET /tenders/w/:token/:id',{params:{token:'a'.repeat(64),id:'a'.repeat(36)}})).status,404);
+const r=await run('POST /api/tender-centre/workspace',{body:{}});assert.equal(r.status,201);assert.match(r.body.path,/^\/tenders\/w\/[a-f0-9]{64}$/);const q=queries.find(x=>x[0].startsWith('INSERT INTO spf121_workspaces'));assert.notEqual(q[1][0],r.body.path.split('/').at(-1));
+assert.equal((await run('POST /api/tender-centre/:token/:id/analyse',{params:{token:'a'.repeat(64),id:'b'.repeat(36)},body:{}})).status,404);
+console.log('PASS: bounded parser bridge, candidate merge, route registration, invalid/unknown workspace denial, hashed token persistence (mock SQL).');

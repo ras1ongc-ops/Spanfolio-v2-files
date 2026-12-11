@@ -1,0 +1,31 @@
+SPANFOLIO V18.0 — INTEGRATED DEVELOPMENT CHECKPOINT
+Based on V17. Keep working V9 deployed. Test this package on a separate Render service, isolated Neon database and test Meta configuration. Do not deploy unreviewed to production.
+
+NEW FEATURES
+- Authenticated /portal/ai: six task modes (tender summary, clause review, eligibility checklist, BOQ/estimation review, letter drafting, technical questions).
+- /admin/ai: usage counts and configured limits; no customer prompts or outputs displayed.
+- Website navigation, contractor dashboard, tender report link, WhatsApp AI ASSISTANT / AI CONSULTANCY commands (private dashboard login).
+- Existing V12.1 PDF/XLSX/ZIP parser remains local; manually copy relevant authorised excerpts with source labels into the assistant. No automatic upload to the AI provider. Do not submit classified, restricted, sensitive defence, personal, payment or credential information. AI outputs are preliminary only; cite/verify original pages, clauses and calculations. No tool access, bank access, automated quotation, payment, message or order changes.
+- One new table spf18_ai_attempts (customer number and timestamp). Prunes old entries on next reservation after 7 days. No prompts/answers saved by this module. Response may be saved/printed by customer. Provider data retention rules apply; store:false is not zero-retention. Do not send raw sensitive customer data.
+
+ENABLE OPTIONAL AI (disabled by default)
+Render environment variables (set on staging, never commit key):
+SPANFOLIO_AI_ENABLED=true
+OPENAI_API_KEY=<server-side API key from your own OpenAI API project>
+SPANFOLIO_AI_MODEL=<Responses API model available to your API project; select and test one>
+SPANFOLIO_AI_USER_DAILY=5 (default; bounded 1–20)
+SPANFOLIO_AI_GLOBAL_DAILY=30 (default; bounded 1–200)
+AI requires separately billed API access; ChatGPT subscription does not include API usage. Configure project billing controls and alerts. Quotas count attempts (including failed requests), UTC calendar day; cooldown 60s per account. They are not a currency-denominated cost cap. No API key or model selected means service disabled. Revert SPANFOLIO_AI_ENABLED=false to disable. Fixed API URL https://api.openai.com/v1/responses; no extra dependency; max output 2500 tokens and 45s request timeout. Read https://developers.openai.com/api/reference/resources/responses/methods/create and https://platform.openai.com/docs/guides/your-data for provider details.
+
+BUILD AND START (existing cumulative requirements)
+Node >=20. Build: npm install && python3 -m venv .tender-venv && .tender-venv/bin/pip install -r requirements-tender.txt
+TENDER_PYTHON=.tender-venv/bin/python
+Start: node server.js
+If Python unavailable use existing Dockerfile.tender (see SETUP_V12_1.txt). Keep existing environment settings on the isolated staging service. Original logo/hero/welcome assets from your existing repository should be retained if not included in archive. Do not copy production secrets into source control.
+
+TEST
+npm run check
+for t in test-*.cjs test-*.mjs; do node "$t" || exit 1; done
+python3 test-tender-parser.py
+16 local suites (including mock AI provider) tested. Real PostgreSQL locks, SQL migration, HTTP integration, browser interactions, paid API connection, response quality, model selection, provider retention compliance and live WhatsApp have NOT been verified. No customer messages or live deployments performed.
+Staging checklist: verify disabled behaviour, WhatsApp login, cross-account isolation, consent, model availability and billing, provider failure fallback, simultaneous quota attempts, rendering malicious output as text, report-source copying, all prior ordering/payment/package flows, privacy notice, app recovery and backups. V18.1 production audit still required.

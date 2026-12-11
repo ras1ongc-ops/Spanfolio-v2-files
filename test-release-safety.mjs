@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {publicOrigin,browserWriteAllowed,securityHeaders,boundedLimiter,boundedBytes,queueSummary} from './release-safety.js';
+assert.equal(publicOrigin('https://staging.example.org/'),'https://staging.example.org');
+for(const u of ['http://x.test','https://x.test/other','https://name:pass@x.test','https://x.test/?x=1','https://x.test/#x'])assert.throws(()=>publicOrigin(u));
+const r=(method,path,headers={})=>({method,path,get:k=>headers[k]});const origin='https://staging.example.org';
+assert(browserWriteAllowed(r('POST','/portal',{origin}),origin));assert(!browserWriteAllowed(r('POST','/admin/request',{origin:'https://evil.test'}),origin));assert(!browserWriteAllowed(r('POST','/api/order',{'sec-fetch-site':'cross-site'}),origin));assert(!browserWriteAllowed(r('POST','/pay/a',{origin:'null'}),origin));assert(browserWriteAllowed(r('POST','/webhook',{origin:'https://facebook.com'}),origin));assert(browserWriteAllowed(r('GET','/portal'),origin));
+assert.match(securityHeaders['Content-Security-Policy'],/frame-ancestors 'none'/);assert.equal(securityHeaders['Referrer-Policy'],'no-referrer');
+let now=0;const l=boundedLimiter({limit:2,windowMs:100,maxKeys:2,clock:()=>now});assert(l('a'));assert(l('a'));assert(!l('a'));assert(l('b'));assert(!l('c'));now=100;assert(l('c'));assert(l('a'));
+assert.equal((await boundedBytes(new Response('abc'),3)).toString(),'abc');await assert.rejects(()=>boundedBytes(new Response('abcd'),3));await assert.rejects(()=>boundedBytes(new Response('a',{headers:{'content-length':'99'}}),3));
+assert.deepEqual(queueSummary([{state:'queued',n:'2'},{state:'interrupted',n:'1'},{state:'unknown',n:'100'}]),{queued:2,processing:0,interrupted:1,failed:0,done:0});
+console.log('PASS: HTTPS origin, cross-origin write checks, headers, bounded rate limits, media size limits, queue counts');

@@ -1,0 +1,9 @@
+.git
+node_modules
+.tender-venv
+.env
+.env.*
+__pycache__
+*.dump
+*.sql.gz
+*.log

@@ -1,0 +1,29 @@
+SPANFOLIO V7 — Native WhatsApp Flows + Smart Pricing Cards
+
+BACK UP FIRST
+Save the working GitHub commit SHA and back up the Neon database. This upgrade is based on the supplied V6.5 code. It retains the V6.5 cream website, existing PostgreSQL tables, QR payment, discount, admin and order/document workflows. No new database service is needed.
+
+A. GitHub / Render
+Extract the ZIP. In your existing Spanfolio-v2-files repository, copy server.js, package.json, wa-prices.json and wa-cards.json to the repository ROOT. Replace existing files. Do not delete the existing spanfolio-logo.jpeg, spanfolio-hero.jpg, spanfolio-poster-v6.jpg, README or render.yaml. The wa-cards.json is copied unchanged from V6.5; you can skip it if you already deployed V6.4/6.5 cards. The package.json version is 7.0.0 and has the same dependencies as V6.1. If the browser upload fails, use GitHub Desktop, Commit to main, then Push origin. Commit together, not separately. Check Render deploy logs. No changes to the current webhook, admin login, payment QR, DB URL or WhatsApp token.
+
+Open https://spanfolio-v2-files.onrender.com/health. Expected: ok:true, service:Spanfolio WhatsApp Assistant v7, storage:PostgreSQL, qrConfigured:true if QR is set, pricingCards:69. The two Flow configured flags will remain false until the IDs are added. The pricing cards work before enabling Flows, using the current selection menus.
+
+B. WhatsApp Manager (one-time setup)
+Use the WhatsApp Business Account associated with your existing Spanfolio/BHATT SIR BOT phone number. In WhatsApp Manager, open Flows (menu labels may vary). Create a Flow for Tender Services with a suitable category (e.g. Lead generation or Other), open the Flow JSON editor and replace the starter JSON with tender-flow.json. Save and use the built-in validation/preview. Publish the Flow only after validation and preview pass. Create a separate Flow for Contract Services using contract-flow.json and repeat. Copy each published numeric Flow ID. Use the JSON in Meta, NOT as a replacement for server.js. These are static navigation/complete Flows, no data endpoint, RSA key or additional webhook is needed. The normal signed incoming-message webhook receives the completed form. Meta may require business verification and satisfactory messaging quality before publishing. If Meta reports a JSON validation error, keep the working classic menus and capture the exact error; the JSON has not been validated by Meta in this environment.
+
+C. Render > Spanfolio-v2-files > Environment > Edit
+Add (not replace unrelated existing settings):
+TENDER_FLOW_ID = numeric ID of the published Tender Flow
+CONTRACT_FLOW_ID = numeric ID of the published Contract Flow
+Save and deploy. Health should report both flags true (flags indicate valid-looking IDs are configured, not that Meta accepted or published them). Do not share credentials or tokens publicly.
+
+D. Test from a separate WhatsApp account
+1. Send MENU. If an old test draft exists, choose Discard draft first.
+2. Tap Tender Services or Contract Services. Tap Choose service to open the form. Select service, combined value/plan, and optionally enter Tender ID/CA/work name. Tap Review request.
+3. Confirm the cream pricing image matches the chosen plan. It is an indicative fee, not a payment demand. Upload documents in the chat if needed; files are grouped under the same draft. Tap Submit request. A reference or attachment is required before submission.
+4. Check the request in the existing admin portal, approve a test quotation, confirm QR and private tracking. Do not mark paid until independently verified. Use test data only. Review permissions to use the existing MES artwork in commercial messages; no government endorsement is implied.
+5. If the form does not open, type CLASSIC to switch to the old menu. If Meta rejects the interactive send, the server automatically falls back. To disable native Flows for everyone, remove the two Flow ID environment variables and redeploy. Pricing cards remain active. If the pricing image cannot be sent, the full text summary is used instead.
+
+Design notes: V7 uses 69 pre-rendered plan-specific images selected automatically by the server from the unchanged rate tables. They contain no personal details. Rates and additional charges are verified server-side; final quotation and offer eligibility still use the existing approval system. Native WhatsApp forms use Meta-controlled fonts, colours, theme and controls. Attachments are sent in chat after the form, not inside the form. This is deliberate to avoid adding a separate encrypted data endpoint. Images are not clickable individually; the native buttons beneath them are. The initial poster and website link remain unchanged. Native Flow UI, Meta publishing, WhatsApp message delivery, real DB/payment and PDF generation still require live testing. The local tests use a simulated database and Meta API; the PDF test is stubbed. Existing production data and deployment were not modified.
+
+Meta reference: https://developers.facebook.com/docs/whatsapp/flows/

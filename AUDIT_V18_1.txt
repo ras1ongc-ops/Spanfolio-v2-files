@@ -1,0 +1,20 @@
+SPANFOLIO 18.1 — LOCAL SOURCE REVIEW AND RELEASE NOTES
+Scope: actual V18 archive, targeted review of HTTP/auth, WhatsApp queue, media download, deployment hygiene and existing regression suites. Not a comprehensive penetration test, independent accounting audit or production certification.
+
+Changes in 18.1
+- Canonical HTTPS origin validation and production startup guard; PUBLIC_URL now takes precedence. Graph version syntax and phone ID validation.
+- CSP (existing inline scripts/styles allowed), HSTS, permission restrictions, no-referrer, nosniff and framing restrictions. Cross-origin browser writes rejected; signed webhook exempt from browser guard, still requires its original signature. This is defence in depth, not a substitute for route authentication.
+- Failed Basic admin login throttling and pre-body public upload throttling with bounded process-local maps. Optional trusted proxy hops; configure only after testing actual topology. Existing order limiter remains.
+- Meta document streaming capped at 32 MiB instead of reading arbitrarily large media into memory. HTTP malformed/oversized request errors return 400/413; JSON API error shape.
+- Serialised WhatsApp queue processing via transaction-scoped advisory lock; periodic scan catches queued events across restart; orderly shutdown. Failed or interrupted events are deliberately not auto-replayed to avoid duplicate orders/messages. Status page /admin/system shows queue counts and assets. A lock transaction stays open during handling; verify real DB pool/concurrency and timeouts. A partial commit between order and session updates remains possible after crash; manual reconciliation required. Do not claim exactly-once messaging.
+- .env.example, ignore rules, unified deployment and rollback checklist. No new external module dependency or DB table in 18.1.
+
+Local verification
+16 inherited suites plus two new suites (safety and mock queue) passed. All module syntax checks passed. JPEG headers for all 9 general cards, 69 price cards, 10 catalogues verified; dynamic poster rendering tested. JSON/JS/Python code included. Tests use mocks for PostgreSQL/Meta/OpenAI; not an actual full web service run. Local Node 22.16.0, pypdf 5.9.0, openpyxl 3.1.5. Declared pypdf version differs; retest installed dependencies. No lockfile or connected vulnerability scan. No live browser, load, concurrency, deployment, credential or provider verification.
+
+Remaining risks and limitations
+- Original welcome, logo and hero assets not included; preserve V9 repository assets. Existing prior setup instructions are historical and superseded by START_HERE_V18_1.
+- Live Meta/Neon, runtime and dependency installation, staging proxy configuration and database migration not verified; external feed availability unconfirmed.
+- Admin uses Basic authentication and a shared admin credential; separate staff accounts and MFA not implemented. Rate limiting is process-local. CSP still permits inline scripts; a stricter nonce-based policy would require UI refactoring. Website order submission accepts a supplied phone number, not independently verified at intake; do not treat it as verified identity without follow-up. Private order/workspace URLs remain bearer links; do not share them, review access logs and retention. Existing files are not automatically malware-scanned. Use only authorised, non-sensitive tender documents. Manual privacy/retention and deletion handling remains.
+- Financial reports are cash movement, not accounting profit. Commercial invoices are not certified statutory GST invoices. Bank reconciliation manual; package terms manually verified. No unattended marketing delivery. AI optional and disabled by default; model output review and paid connectivity required. No official SSR or live government data feed bundled.
+- Production readiness is pending staging and remediation of any critical/high-risk issues. No production systems changed.

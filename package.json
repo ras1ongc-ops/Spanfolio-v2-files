@@ -1,6 +1,6 @@
 {
   "name": "spanfolio-whatsapp-assistant",
-  "version": "9.4.0",
+  "version": "18.1.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -8,7 +8,8 @@
   },
   "scripts": {
     "start": "node server.js",
-    "check": "node --check server.js && node --check wa-posters.js && node --check quote-v91.js && node --check welcome-invite.js"
+    "check": "node --check server.js && node --check wa-posters.js && node --check tender-centre.js && node --check contractor-portal.js && node --check tender-listings.js && node --check tender-alerts.js && node --check package-centre.js && node --check work-centre.js && node --check engineering-tools.js && node --check engineering-centre.js && node --check engineering-ui.js && node --check finance-centre.js && node --check marketing-centre.js && node --check ai-centre.js && node --check release-safety.js",
+    "test:local": "npm run check && node test-release-safety.mjs && node test-all.mjs"
   },
   "dependencies": {
     "dotenv": "^16.4.7",

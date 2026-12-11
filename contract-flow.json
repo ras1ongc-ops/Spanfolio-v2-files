@@ -1,0 +1,612 @@
+{
+  "version": "7.0",
+  "screens": [
+    {
+      "id": "SERVICES",
+      "title": "Contract services",
+      "data": {},
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "NavigationList",
+            "name": "services",
+            "list-items": [
+              {
+                "id": "C0",
+                "main-content": {
+                  "title": "CPM Chart",
+                  "metadata": "Project schedule; AutoCAD & PDF"
+                },
+                "on-click-action": {
+                  "name": "navigate",
+                  "next": {
+                    "type": "screen",
+                    "name": "C_SERVICE_0"
+                  },
+                  "payload": {}
+                }
+              },
+              {
+                "id": "C1",
+                "main-content": {
+                  "title": "Escalation Cost",
+                  "metadata": "Price escalation calculations; Excel & PDF"
+                },
+                "on-click-action": {
+                  "name": "navigate",
+                  "next": {
+                    "type": "screen",
+                    "name": "C_SERVICE_1"
+                  },
+                  "payload": {}
+                }
+              },
+              {
+                "id": "C2",
+                "main-content": {
+                  "title": "Material Calculation",
+                  "metadata": "Steel and material quantities; Excel & PDF"
+                },
+                "on-click-action": {
+                  "name": "navigate",
+                  "next": {
+                    "type": "screen",
+                    "name": "C_SERVICE_2"
+                  },
+                  "payload": {}
+                }
+              },
+              {
+                "id": "C3",
+                "main-content": {
+                  "title": "Completion Drawings",
+                  "metadata": "Completion drawings; AutoCAD & PDF"
+                },
+                "on-click-action": {
+                  "name": "navigate",
+                  "next": {
+                    "type": "screen",
+                    "name": "C_SERVICE_3"
+                  },
+                  "payload": {}
+                }
+              },
+              {
+                "id": "C4",
+                "main-content": {
+                  "title": "PSMB",
+                  "metadata": "PSMB documentation; Excel & PDF"
+                },
+                "on-click-action": {
+                  "name": "navigate",
+                  "next": {
+                    "type": "screen",
+                    "name": "C_SERVICE_4"
+                  },
+                  "payload": {}
+                }
+              },
+              {
+                "id": "C5",
+                "main-content": {
+                  "title": "CA Correspondence",
+                  "metadata": "Contract correspondence; Excel & PDF"
+                },
+                "on-click-action": {
+                  "name": "navigate",
+                  "next": {
+                    "type": "screen",
+                    "name": "C_SERVICE_5"
+                  },
+                  "payload": {}
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C_SERVICE_0",
+      "title": "CPM Chart",
+      "terminal": true,
+      "success": true,
+      "data": {},
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "Form",
+            "name": "request_form",
+            "children": [
+              {
+                "type": "TextHeading",
+                "text": "Choose your plan"
+              },
+              {
+                "type": "TextBody",
+                "text": "Project schedule; AutoCAD & PDF. Final fees after review."
+              },
+              {
+                "type": "Dropdown",
+                "name": "plan",
+                "label": "Value & plan",
+                "required": true,
+                "data-source": [
+                  {
+                    "id": "0:0",
+                    "title": "≤ ₹50L | B&R",
+                    "description": "₹2,000"
+                  },
+                  {
+                    "id": "0:1",
+                    "title": "≤ ₹50L | E&M",
+                    "description": "₹3,000"
+                  },
+                  {
+                    "id": "1:0",
+                    "title": "> ₹50L–₹2Cr | B&R",
+                    "description": "₹5,000"
+                  },
+                  {
+                    "id": "1:1",
+                    "title": "> ₹50L–₹2Cr | E&M",
+                    "description": "₹8,000"
+                  },
+                  {
+                    "id": "2:0",
+                    "title": "> ₹2Cr | B&R",
+                    "description": "₹8,000"
+                  },
+                  {
+                    "id": "2:1",
+                    "title": "> ₹2Cr | E&M",
+                    "description": "₹10,000"
+                  }
+                ]
+              },
+              {
+                "type": "TextInput",
+                "name": "work",
+                "label": "Work reference",
+                "input-type": "text",
+                "required": false,
+                "max-chars": 200,
+                "helper-text": "Tender ID, CA number or work name. Or attach a file in chat next."
+              },
+              {
+                "type": "Footer",
+                "label": "Review request",
+                "on-click-action": {
+                  "name": "complete",
+                  "payload": {
+                    "category": "Contract",
+                    "service": "0",
+                    "plan": "${form.plan}",
+                    "work": "${form.work}"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C_SERVICE_1",
+      "title": "Escalation Cost",
+      "terminal": true,
+      "success": true,
+      "data": {},
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "Form",
+            "name": "request_form",
+            "children": [
+              {
+                "type": "TextHeading",
+                "text": "Choose your plan"
+              },
+              {
+                "type": "TextBody",
+                "text": "Price escalation calculations; Excel & PDF. Final fees after review."
+              },
+              {
+                "type": "Dropdown",
+                "name": "plan",
+                "label": "Value & plan",
+                "required": true,
+                "data-source": [
+                  {
+                    "id": "0:0",
+                    "title": "≤ ₹50L | Escalation",
+                    "description": "Subject to review (not listed for this slab)"
+                  },
+                  {
+                    "id": "1:0",
+                    "title": "> ₹50L–₹2Cr | Escalation",
+                    "description": "Subject to review (not listed for this slab)"
+                  },
+                  {
+                    "id": "2:0",
+                    "title": "> ₹2Cr | Escalation",
+                    "description": "₹2,000 per escalation"
+                  }
+                ]
+              },
+              {
+                "type": "TextInput",
+                "name": "work",
+                "label": "Work reference",
+                "input-type": "text",
+                "required": false,
+                "max-chars": 200,
+                "helper-text": "Tender ID, CA number or work name. Or attach a file in chat next."
+              },
+              {
+                "type": "Footer",
+                "label": "Review request",
+                "on-click-action": {
+                  "name": "complete",
+                  "payload": {
+                    "category": "Contract",
+                    "service": "1",
+                    "plan": "${form.plan}",
+                    "work": "${form.work}"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C_SERVICE_2",
+      "title": "Material Calculation",
+      "terminal": true,
+      "success": true,
+      "data": {},
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "Form",
+            "name": "request_form",
+            "children": [
+              {
+                "type": "TextHeading",
+                "text": "Choose your plan"
+              },
+              {
+                "type": "TextBody",
+                "text": "Steel and material quantities; Excel & PDF. Final fees after review."
+              },
+              {
+                "type": "Dropdown",
+                "name": "plan",
+                "label": "Value & plan",
+                "required": true,
+                "data-source": [
+                  {
+                    "id": "0:0",
+                    "title": "≤ ₹50L | B&R",
+                    "description": "₹2,000"
+                  },
+                  {
+                    "id": "0:1",
+                    "title": "≤ ₹50L | E&M",
+                    "description": "₹3,000"
+                  },
+                  {
+                    "id": "1:0",
+                    "title": "> ₹50L–₹2Cr | B&R",
+                    "description": "₹5,000"
+                  },
+                  {
+                    "id": "1:1",
+                    "title": "> ₹50L–₹2Cr | E&M",
+                    "description": "₹8,000"
+                  },
+                  {
+                    "id": "2:0",
+                    "title": "> ₹2Cr | B&R",
+                    "description": "₹8,000"
+                  },
+                  {
+                    "id": "2:1",
+                    "title": "> ₹2Cr | E&M",
+                    "description": "₹10,000"
+                  }
+                ]
+              },
+              {
+                "type": "TextInput",
+                "name": "work",
+                "label": "Work reference",
+                "input-type": "text",
+                "required": false,
+                "max-chars": 200,
+                "helper-text": "Tender ID, CA number or work name. Or attach a file in chat next."
+              },
+              {
+                "type": "Footer",
+                "label": "Review request",
+                "on-click-action": {
+                  "name": "complete",
+                  "payload": {
+                    "category": "Contract",
+                    "service": "2",
+                    "plan": "${form.plan}",
+                    "work": "${form.work}"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C_SERVICE_3",
+      "title": "Completion Drawings",
+      "terminal": true,
+      "success": true,
+      "data": {},
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "Form",
+            "name": "request_form",
+            "children": [
+              {
+                "type": "TextHeading",
+                "text": "Choose your plan"
+              },
+              {
+                "type": "TextBody",
+                "text": "Completion drawings; AutoCAD & PDF. Final fees after review."
+              },
+              {
+                "type": "Dropdown",
+                "name": "plan",
+                "label": "Value & plan",
+                "required": true,
+                "data-source": [
+                  {
+                    "id": "0:0",
+                    "title": "≤ ₹50L | B&R",
+                    "description": "₹2,000"
+                  },
+                  {
+                    "id": "0:1",
+                    "title": "≤ ₹50L | E&M",
+                    "description": "₹3,000"
+                  },
+                  {
+                    "id": "1:0",
+                    "title": "> ₹50L–₹2Cr | B&R",
+                    "description": "₹5,000"
+                  },
+                  {
+                    "id": "1:1",
+                    "title": "> ₹50L–₹2Cr | E&M",
+                    "description": "₹8,000"
+                  },
+                  {
+                    "id": "2:0",
+                    "title": "> ₹2Cr | B&R",
+                    "description": "₹8,000"
+                  },
+                  {
+                    "id": "2:1",
+                    "title": "> ₹2Cr | E&M",
+                    "description": "₹10,000"
+                  }
+                ]
+              },
+              {
+                "type": "TextInput",
+                "name": "work",
+                "label": "Work reference",
+                "input-type": "text",
+                "required": false,
+                "max-chars": 200,
+                "helper-text": "Tender ID, CA number or work name. Or attach a file in chat next."
+              },
+              {
+                "type": "Footer",
+                "label": "Review request",
+                "on-click-action": {
+                  "name": "complete",
+                  "payload": {
+                    "category": "Contract",
+                    "service": "3",
+                    "plan": "${form.plan}",
+                    "work": "${form.work}"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C_SERVICE_4",
+      "title": "PSMB",
+      "terminal": true,
+      "success": true,
+      "data": {},
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "Form",
+            "name": "request_form",
+            "children": [
+              {
+                "type": "TextHeading",
+                "text": "Choose your plan"
+              },
+              {
+                "type": "TextBody",
+                "text": "PSMB documentation; Excel & PDF. Final fees after review."
+              },
+              {
+                "type": "Dropdown",
+                "name": "plan",
+                "label": "Value & plan",
+                "required": true,
+                "data-source": [
+                  {
+                    "id": "0:0",
+                    "title": "≤ ₹50L | B&R",
+                    "description": "₹2,000"
+                  },
+                  {
+                    "id": "0:1",
+                    "title": "≤ ₹50L | E&M",
+                    "description": "₹3,000"
+                  },
+                  {
+                    "id": "1:0",
+                    "title": "> ₹50L–₹2Cr | B&R",
+                    "description": "₹5,000"
+                  },
+                  {
+                    "id": "1:1",
+                    "title": "> ₹50L–₹2Cr | E&M",
+                    "description": "₹8,000"
+                  },
+                  {
+                    "id": "2:0",
+                    "title": "> ₹2Cr | B&R",
+                    "description": "₹8,000 onwards"
+                  },
+                  {
+                    "id": "2:1",
+                    "title": "> ₹2Cr | E&M",
+                    "description": "₹10,000 onwards"
+                  }
+                ]
+              },
+              {
+                "type": "TextInput",
+                "name": "work",
+                "label": "Work reference",
+                "input-type": "text",
+                "required": false,
+                "max-chars": 200,
+                "helper-text": "Tender ID, CA number or work name. Or attach a file in chat next."
+              },
+              {
+                "type": "Footer",
+                "label": "Review request",
+                "on-click-action": {
+                  "name": "complete",
+                  "payload": {
+                    "category": "Contract",
+                    "service": "4",
+                    "plan": "${form.plan}",
+                    "work": "${form.work}"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C_SERVICE_5",
+      "title": "CA Correspondence",
+      "terminal": true,
+      "success": true,
+      "data": {},
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "Form",
+            "name": "request_form",
+            "children": [
+              {
+                "type": "TextHeading",
+                "text": "Choose your plan"
+              },
+              {
+                "type": "TextBody",
+                "text": "Contract correspondence; Excel & PDF. Final fees after review."
+              },
+              {
+                "type": "Dropdown",
+                "name": "plan",
+                "label": "Value & plan",
+                "required": true,
+                "data-source": [
+                  {
+                    "id": "0:0",
+                    "title": "≤ ₹50L | Per letter",
+                    "description": "₹2,000 per letter"
+                  },
+                  {
+                    "id": "0:1",
+                    "title": "≤ ₹50L | Monthly unlimited",
+                    "description": "₹3,000 per month"
+                  },
+                  {
+                    "id": "1:0",
+                    "title": "> ₹50L–₹2Cr | Per letter",
+                    "description": "₹1,000–₹5,000 per letter"
+                  },
+                  {
+                    "id": "1:1",
+                    "title": "> ₹50L–₹2Cr | Monthly unlimite",
+                    "description": "₹8,000 per month"
+                  },
+                  {
+                    "id": "2:0",
+                    "title": "> ₹2Cr | Per letter",
+                    "description": "₹2,000–₹8,000 onwards per letter"
+                  },
+                  {
+                    "id": "2:1",
+                    "title": "> ₹2Cr | Monthly unlimited",
+                    "description": "₹10,000 onwards per month"
+                  }
+                ]
+              },
+              {
+                "type": "TextInput",
+                "name": "work",
+                "label": "Work reference",
+                "input-type": "text",
+                "required": false,
+                "max-chars": 200,
+                "helper-text": "Tender ID, CA number or work name. Or attach a file in chat next."
+              },
+              {
+                "type": "Footer",
+                "label": "Review request",
+                "on-click-action": {
+                  "name": "complete",
+                  "payload": {
+                    "category": "Contract",
+                    "service": "5",
+                    "plan": "${form.plan}",
+                    "work": "${form.work}"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

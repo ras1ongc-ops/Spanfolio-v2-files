@@ -1,0 +1,54 @@
+SPANFOLIO V9.0 — UNIFIED WHATSAPP POSTERS
+
+UPGRADE (existing Spanfolio-v2-files GitHub / Render project)
+1. Extract the Quick Update archive. Replace/add these files at repository ROOT:
+   server.js, package.json, wa-posters.js, wa-poster-header.jpg, wa-catalogues.json.
+   The wa-catalogues.json is the same 10 service price catalogues as V8.3.
+   Keep wa-prices.json (69 individual prices), wa-cards.json, spanfolio-poster-v6.jpg,
+   existing website images and all other site assets. Do not delete the repo or recreate Neon.
+2. V9 adds the Sharp image-rendering dependency. Render build command should install
+   dependencies (npm install); use Node 20.3+ (Node 22 recommended). If the repo uses
+   npm ci with a committed package-lock.json, regenerate that lockfile with npm install
+   and commit it before redeploying. The source package does not ship a generated lockfile.
+3. Redeploy Render. Open /health and confirm service v9.0, 69 pricingCards and 10 serviceCatalogues.
+   No new environment variables, database tables or changes to Meta webhook are required.
+4. In WhatsApp send HI; if an old draft exists, resume or discard it as appropriate.
+   Test both Tender and Contract. Their service posters appear before the native selection list
+   (or the existing native Flow when configured). Choose service > view its existing price
+   catalogue > select plan > upload > submit. Try Submit first with no files, add multiple
+   files, type Submit, and tap Track request. Try quotation/payment and delivery notifications.
+
+V9 FEATURES
+- Existing original welcome poster and Visit Website flow preserved if its asset exists and
+  launch offer is enabled. If missing/offer disabled, use the existing neutral welcome card.
+- Tender Services (4 choices), Contract Services (6), Orders & Support visual catalogues.
+- All 69 existing individual price cards and all 10 combined price catalogues retained unchanged.
+- Price catalogue is sent automatically before plan list, without redundant image caption.
+- V8.2 accidental-submit protection, explicit reference-only option, attachment count,
+  refreshed buttons, first-file selected plan card, typed submit and repeat-submit handling retained.
+- Receipt is a dynamically generated JPEG: actual request ID, status, attachment count,
+  full thank-you text, and invitation to send more work. No emoji in the receipt or its buttons.
+  Native WhatsApp reply buttons: Track request, New request, Main menu.
+- Tracking poster displays actual saved status, service, attachments and approved amount (if any).
+  Refresh status, View order (secure existing order page), Main menu.
+- Quotation, payment verified, documents ready and review-required notification posters share
+  the same teal/cream/gold brand header and typography. Duplicate-receipt prompt also matches.
+- Private order posters are uploaded directly to Meta by media ID (no public dynamic poster URL).
+- WhatsApp requires a non-empty interactive-message body; successful receipt body is simply
+  'Thank you.' Buttons are the real native controls beneath the image; no imitation clickable
+  buttons in image. WhatsApp controls their appearance. If rendering/upload/image delivery
+  fails, text fallback includes the actual information and action controls where supported.
+- Published native WhatsApp Flow screens remain unchanged; posters are sent in the chat before
+  the form, not embedded in Meta's published form. Classic mode still available.
+
+LOCAL TESTS (mocked Meta/DB; not live deployment)
+ npm install
+ npm run check
+ node test-whatsapp-flow.cjs
+ node test-catalogue.cjs
+ node test-v9-posters.cjs
+All three test suites passed locally, including actual JPEG rendering, dynamic values, 4/6 menu
+rows, media ID uploads, missing media / image rejection fallbacks, customer order ownership,
+status refresh, checkout-link navigation, all 10 price catalogue paths, and prior submission flow.
+Live Meta/Render validation is still required. Existing business assets and environment secrets
+are not bundled in this update. Do not commit secrets or overwrite production environment settings.

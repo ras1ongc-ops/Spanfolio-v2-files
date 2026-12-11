@@ -1,0 +1,34 @@
+SPANFOLIO PROFESSIONAL 18.1.0 — RELEASE CANDIDATE
+11 December 2026 | Read this file before older SETUP documents.
+
+STATUS
+This cumulative release is based on the actual V18 ZIP. V9 through V18 modules and original price data are retained. V18.1 is a locally tested release candidate, NOT a certified production release. No GitHub, Render, Neon, Meta or OpenAI production settings were changed. Keep V9 running until staging gates pass.
+
+A. BACK UP AND ISOLATE
+1. Record the production GitHub commit SHA and tag it (e.g. stable-v9). Export/backup Neon using the provider's supported backup/restore procedure; verify recovery in a disposable DB. Preserve payment QR, private links, uploaded files and all existing settings. Never commit DB exports, secrets, real customer data, private tender files or payment details.
+2. Create a development branch from the working repository, e.g. release-v18.1. Extract this ZIP and copy its contents into the repository ROOT in one commit. Retain existing spanfolio-logo.jpeg, spanfolio-hero.jpg, spanfolio-poster-v6.jpg, README, existing configuration and other required assets. Those three original images are not in the V18 source archive or this ZIP. If they are missing, recover the originals from your working V9 repository; do not replace them with inaccurate posters. Merge .gitignore and .dockerignore with any existing rules. Do not overwrite working production environment settings.
+3. Create a separate Render staging service linked to release-v18.1. Create an isolated Neon database/branch with synthetic data only and a separate Meta test phone/app/webhook. Do not point staging to production credentials, phone, webhook or customer data. Do not reuse a production PUBLIC_URL. Do not change the current Meta callback until cutover.
+
+B. RENDER DEPLOYMENT
+Runtime Node >=20 (prefer Node 22 for parity with the local test). Python available with venv.
+Build command:
+  npm install && python3 -m venv .tender-venv && .tender-venv/bin/pip install -r requirements-tender.txt
+Start command:
+  npm start
+Health check path: /health
+Alternative: Render Docker runtime, set Dockerfile Path to ./Dockerfile.tender; TENDER_PYTHON=/opt/tender-venv/bin/python. Do not use the native build command in Docker mode.
+Install dependencies first, generate/review package-lock.json in staging and commit it after validation; then use npm ci for reproducible installs. No lockfile existed in the source archive. Run npm audit --omit=dev and audit Python dependencies in the connected environment; assess findings rather than forcing upgrades. The Python test here ran with pypdf 5.9.0, openpyxl 3.1.5; the requirements specify pypdf >=6,<7. Re-run with installed declared requirements.
+
+C. ENVIRONMENT SETTINGS (Render Environment, never GitHub)
+Required: DATABASE_URL, ADMIN_PASSWORD (16+ characters), VERIFY_TOKEN, META_APP_SECRET, WHATSAPP_TOKEN, PHONE_NUMBER_ID. ADMIN_USERNAME defaults to admin. PUBLIC_URL (canonical HTTPS origin, no path) or RENDER_EXTERNAL_URL; PUBLIC_URL takes priority. GRAPH_API_VERSION: retain and confirm your supported Meta version; set explicitly rather than relying on inherited default v27.0. PORT supplied by Render. NODE_ENV=production. TENDER_PYTHON=.tender-venv/bin/python for native runtime. Set test ADMIN_WHATSAPP_NUMBER only. Optional TENDER_FLOW_ID and CONTRACT_FLOW_ID must match test phone/app and published flows; do not republish production flows unnecessarily. .env.example is an inventory only, not a live configuration file.
+TRUST_PROXY_HOPS: leave unset until staging confirms trusted proxy hop count and rejects spoofed forwarded headers. Default socket IP may group all users behind a proxy. WHATSAPP_QUEUE_SCAN defaults on (every 30s; may increase DB wakeups/cost). Set off if necessary, but pending queued items then drain only on start/incoming webhook. Run with one replica initially; V18.1 serialises queue handlers with a transaction advisory lock, pending real Neon concurrency testing. Do not manually replay ambiguous failed/interrupted events; check whether an order or message already committed first.
+Initially set TENDER_ALERT_SCAN=off, SPANFOLIO_AI_ENABLED=false, leave TENDER_FEED_URL and TENDER_FEED_TOKEN blank, TENDER_FEED_INTERVAL_MINUTES=0. Enable only after testing and approvals. AI requires valid model and private OPENAI_API_KEY, separate billing. Finance requires FINANCE_SELLER_NAME, FINANCE_SELLER_ADDRESS, optional FINANCE_SELLER_GSTIN; have accounting professional verify invoice requirements. Marketing drafts do not automatically send. Source feed must be authorised; no CAPTCHA bypass.
+
+D. STAGING ACCEPTANCE — use STAGING_CHECKLIST_V18_1.txt
+Run npm run test:local after installing declared dependencies (TENDER_PYTHON set). Verify /health reports 18.1, 69 price cards and 10 catalogues. Log in /admin, then /admin/system for event queue counts and asset status. Complete all staging gates and record results before switching live service. Use real integration credentials only on authorised isolated staging.
+
+E. PRODUCTION CUTOVER (only after staging approval)
+Schedule a quiet window. Take a fresh backup, record latest V9 SHA, confirm no active jobs or pending payment verification. Merge tested branch into main in one commit. Configure production Render build/runtime and existing production secrets; verify canonical PUBLIC_URL points to actual live domain and correct Meta phone ID. Keep optional AI/feed disabled initially. Verify migrations, health, admin, website, WhatsApp order submission, payment and delivery on a controlled test. If using the existing Render service URL, existing Meta callback normally stays unchanged; if it changes, verify the new callback before traffic transfer. Do not connect two environments to one production webhook/database. Turn on optional modules individually after monitoring. All real payment confirmations require independent bank verification.
+
+F. ROLLBACK
+If data exposure, duplicate charges, order failures or migration errors occur: pause affected flows and optional integrations; capture evidence privately. Redeploy the saved V9 commit using the previous build/start settings and previous production env values. New CREATE TABLE migrations generally remain additive; do NOT blindly drop tables or overwrite current DB. Reconcile new orders, payment, coupon, invoice and package records created after cutover; V9 does not understand every new V18 state. Restoring a pre-cutover snapshot may lose real transactions. Restore only through a reviewed recovery plan, not automatically. If unsure, stop write traffic and ask your DB administrator to reconcile. Check /health, WhatsApp callback and pending requests again. Retain backup ZIP and release test records.

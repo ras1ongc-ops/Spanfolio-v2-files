@@ -1,0 +1,53 @@
+SPANFOLIO V15.0 — ENGINEERING & ESTIMATION CENTRE
+Cumulative development checkpoint on V14. Do not deploy over stable V9.
+
+New files: engineering-centre.js, engineering-tools.js, engineering-ui.js,
+test-engineering-tools.mjs, SETUP_V15.txt. Updated: server.js, package.json,
+contractor-portal.js. All V14 package assets and modules are retained.
+
+ACCESS
+Website /engineering, via main navigation, customer dashboard, or type
+ENGINEERING TOOLS / CALCULATORS / ENGINEERING CALCULATORS in WhatsApp.
+Calculators are public and do not require login. Inputs and results are
+in-memory in the browser, are not saved to Neon, and disappear on reload.
+No new external services, dependencies, database tables or secrets for V15.
+Existing V12 Python parser dependencies and V14 setup still apply.
+
+TOOLS
+1. BOQ/SSR estimate: user-entered reference, description, unit, quantity,
+   rate; optional contingency and tax planning allowances.
+2. Rate analysis: direct resource cost, overhead, profit markup and output rate.
+3. Concrete: wet volume, assumed dry-volume factor, nominal mix, bulk cement
+   density and bag mass; not a design mix or specification.
+4. Steel: theoretical bar mass, cut length and count; user includes bends/laps.
+5. Tender profitability: total cost, profit/loss, margin, markup, break-even.
+6. Cash flow: chronological receipts/payments, closing balance, peak deficit.
+7. Escalation scenario: generic weighted index change; not official CA formula.
+8. Labour/material tracker: budget versus actual cost and variance (one report).
+9. CPM: finish-to-start zero-lag network, early/late times, total float and
+   critical activities. No resource levelling or working-day calendar.
+
+Export is UTF-8 CSV (opens in Excel, not native XLSX). Print / Save PDF uses
+browser print dialog, not server PDF creation. Reports include assumptions.
+No SSR rate library, portal integration, drawing take-off, automatic BBS,
+contract-specific escalation verification, inventory ledger or persistent
+calculation history. Example inputs are not official rates or recommendations.
+Use qualified engineering and commercial review before actual bid/execution.
+
+TESTING
+npm run check
+node test-engineering-tools.mjs
+for f in test-*.cjs test-*.mjs; do node "$f" || exit 1; done
+python test-tender-parser.py
+All 13 suites passed locally (12 JS including new test, 1 Python).
+UI browser interactions/printing not end-to-end tested; validate on mobile
+and desktop staging. Test all calculators, edit/reset/add/remove rows,
+negative cash, invalid inputs, CSV downloads and PDF print layout. Confirm
+navigation and WhatsApp command. Existing SQL tests use mocks; real Neon,
+Render and Meta operation still require staging verification.
+
+DEPLOYMENT
+Keep V9 on production. Extract full package into a development branch while
+retaining actual website assets and original launch poster from live repo;
+review inherited setup instructions, use separate staging credentials and DB.
+No production deployment performed. Continue from this V15 checkpoint.

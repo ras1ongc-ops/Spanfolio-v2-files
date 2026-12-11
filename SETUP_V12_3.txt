@@ -1,0 +1,26 @@
+SPANFOLIO V12.3 — Integrated development checkpoint
+Base: V12.2 (includes V9, V10, contractor portal and tender document analysis).
+Do not replace the working production V9 yet. Use a separate staging branch, service, database and test WhatsApp configuration.
+
+NEW FEATURES
+- /portal/tender-alerts: verified WhatsApp customer account, explicit opt-in, location and organisation keywords, category, minimum tender value, 15-minute/daily/weekly discovery cadence, pause and mark-read controls.
+- Watch up to 50 imported Tender IDs. Latest 100 private inbox events shown. New matching initial imports after opt-in, watched listing changes/reported corrigenda, and deadline reminders in the 72-hour and 24-hour bands. A deadline revision produces a new reminder key. Past deadlines and listings checked more than 48 hours ago do not generate new discovery/deadline alerts; change history remains visible. A reported change is not necessarily an official corrigendum. Verify official source.
+- On-demand WhatsApp TENDER ALERTS command uses the existing private dashboard login link. Login, then choose My tender alerts. No unsolicited outbound messages, no paid subscription checkout, no live government scraper.
+- /admin/tender-alerts: aggregate opt-in and unread counts, process due accounts manually. Automatic scan every 15 minutes while the server is running, at most 50 due accounts per batch; high volume or sleep may delay alerts. Set TENDER_ALERT_SCAN=off to disable background processing (manual checks remain). Manual Check now overrides discovery cadence for that account. For new discovery only the current imported listing is considered; missed or already closed tenders are not guaranteed. Alerts are advisory, not a deadline guarantee.
+- DB: three new tables spf123_preferences, spf123_watch, spf123_inbox; adds imported_at to spf122_history. Alert dedupe is per account/event. Existing alert history remains after pause. No data migrated from production by this package.
+
+STAGING DEPLOYMENT
+Use full integrated ZIP (do not overlay individual old versions). Follow SETUP_V12_1.txt, SETUP_V12_1_1.txt and SETUP_V12_2.txt for runtime and optional authorised feed. Build: npm install && python3 -m venv .tender-venv && .tender-venv/bin/pip install -r requirements-tender.txt. Start: node server.js. TENDER_PYTHON=.tender-venv/bin/python. Dockerfile.tender alternate. Never expose admin credentials, private links or database URL. No new dependencies or required env keys for V12.3. Production WhatsApp webhook must not be attached to staging.
+
+LOCAL TESTS
+npm run check
+node test-tender-alerts.mjs
+node test-whatsapp-flow.cjs
+node test-catalogue.cjs
+node test-v9-posters.cjs
+node test-v10-operations.cjs
+node test-contractor-portal.mjs
+node test-tender-centre.mjs
+node test-tender-listings.mjs
+python test-tender-parser.py
+Local checks passed (mock database; actual JPEG rendering and local parser fixtures). Live PostgreSQL migration, Render deployment, authorised feed and Meta delivery not tested. Staging acceptance: create two test customer accounts; opt in one only; import real authorised public data or clearly synthetic staging fixtures; check isolation, watch/unwatch, change, deadline, pause, retry and duplicate prevention; test login link on WhatsApp. Automatic WhatsApp push requires consent, approved templates and operational delivery setup; not implemented in this version.

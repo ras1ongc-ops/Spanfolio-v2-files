@@ -1,0 +1,65 @@
+SPANFOLIO V16.0 — FINANCE & ANALYTICS (INTEGRATED DEVELOPMENT)
+Base: V15.0. Keep live V9 unchanged. Use separate staging credentials and DB.
+
+NEW FILE: finance-centre.js; test-finance-centre.mjs; this setup file.
+UPDATED: server.js, contractor-portal.js, package.json.
+No new dependencies. Inherited Python tender setup still applies (V12.1).
+Two tables and one unique partial index are created on startup:
+  spf16_entries (verified package purchase backfills, expenses, refunds)
+  spf16_documents (frozen order commercial invoices and payment receipts)
+No migration changes old order records. Do not copy test data to production.
+
+ADMIN: /admin/finance (existing admin Basic authentication + CSRF on POST).
+Select an IST cash reporting date range. Outstanding/pending verification
+balances show current status, not historical as-of balances. All archives
+are included for finance reporting. Read verified orders with paidAt, verified
+UTR and positive approved total only. Zero-fee prepaid work is not cash.
+For activated V13 packages, manually record actual amount, original receipt
+reference/date and supporting note. Historic package amounts were not stored.
+No automatic inference from pricing tiers. Enter actual paid expenses and
+refunds with unique references, date and note. Refunds are capped at original
+verified receipt less recorded refunds. No transfer or payment gateway is
+initiated, no credits restored, no order status changes. Entries are immutable
+through UI; no edit/void/reconciliation override exists. Review carefully.
+Duplicate cash receipt references are excluded from receipt totals and flagged;
+resolve existing source records with accountant. Refunds and expenses remain
+cash outflows even when receipt exceptions exist; totals may be incomplete.
+Do not rely on net recorded cash movement as accounting profit. No bank-feed,
+accrual ledger, statutory accounts, opening balance or tax return. Discount and
+GST components use the approved quotation fields; no automatic GST rates.
+Monthly and service-wise reporting, current outstanding balances, exception
+listing and UTF-8 CSV (Excel-compatible, not native XLSX) are included. Limit:
+10,000 records per source; report/finance mutations refuse larger datasets.
+
+DOCUMENTS
+Configure Render environment variables in staging:
+ FINANCE_SELLER_NAME = your verified legal business name
+ FINANCE_SELLER_ADDRESS = your actual business billing address
+ FINANCE_SELLER_GSTIN = optional, verified identifier; no automatic validation
+Admin finance centre issues one immutable commercial invoice and one original
+payment receipt per order. Only issue a receipt after independent verification.
+Order snapshot uses approved service fee, extra charges, discount and GST
+component. Receipts record original verified payment; refunds are separate.
+Commercial invoice is NOT a statutory GST tax invoice; arrange compliant tax
+invoicing/credit notes with your accountant. No invoice cancellation/reissue
+workflow or separate package-purchase invoice/receipt in this version.
+Documents are printable HTML with browser Print / Save PDF (no server PDF).
+Customers open My invoices & receipts in authenticated dashboard or private
+order page; link-based access follows inherited private-order security model.
+No new WhatsApp templates or messages, no automatic invoice delivery.
+
+TESTING
+npm run check
+for f in test-*.cjs test-*.mjs; do node "$f" || exit 1; done
+python test-tender-parser.py
+14 suites passed locally (13 JS, 1 Python). New finance suite verifies
+paise calculations, IST dates, outstanding/verified distinctions, duplicate
+receipt exclusions, package double count prevention, refund cap, validation,
+snapshot consistency, CSV escaping, simulated ownership/CSRF and routes.
+No real PostgreSQL migration, transaction concurrency, browser print layout,
+live Meta, Render or bank integration tested. Staging test required before
+production: issue documents, verify repeated issues remain unchanged, check
+customer isolation, parallel refunds, rejected over-refund, package amount
+backfill, zero-fee credit exclusion, expenses and duplicate UTR reports.
+Compare all balances against real bank/ledger records before relying on them.
+Keep original website assets and welcome poster in repository (see V9 setup).

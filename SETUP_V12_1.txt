@@ -1,0 +1,20 @@
+SPANFOLIO V12.1 — TENDER INTELLIGENCE CENTRE
+Base: V10.0. V11 customer accounts and V12.2/V12.3 data feeds and alerts are NOT part of this release.
+
+Before deploying: preserve working Git revision, existing Render settings and Neon backup. Test on staging first. Keep existing welcome poster, logos, website artwork, cards and flows; do not delete any files from your repository.
+
+QUICK UPDATE: copy server.js, package.json, tender-centre.js, tender_analyse.py, requirements-tender.txt. The optional Dockerfile.tender and tests are included. If currently running V9, ensure V9 poster files and catalogues are already installed; V12.1 also incorporates V10 features.
+
+NEW PYTHON REQUIREMENT. Render native Node build (if python3 and venv are available):
+  npm install && python3 -m venv .tender-venv && .tender-venv/bin/pip install -r requirements-tender.txt
+Start command stays node server.js (or npm start).
+Set Render environment variable TENDER_PYTHON=.tender-venv/bin/python
+If native Render runtime does not have Python/venv, use Dockerfile.tender in a separate Docker staging service or configure your Docker deployment to use this file. Preserve existing environment variables. Dockerfile.tender installs both runtimes and sets TENDER_PYTHON automatically. Do not change your working production service runtime without staging verification. No OpenAI API key needed. Parser uses deterministic rules. Requirements select a current 6.x pypdf release; local parser tests used available pypdf 5.9.0, openpyxl 3.1.5, defusedxml 0.7.1. Dependency installation on Render is not verified here.
+
+DATABASE: Two additive tables spf121_workspaces and spf121_tenders (plus V10 feedback if upgrading from V9) are created at startup using existing DATABASE_URL. Role requires CREATE TABLE privileges. No manual migration or WhatsApp Manager / Meta flow edits. Rollback by restoring prior code and build/start settings. New tables are left unused.
+
+CUSTOMER: open /tenders via website navigation or WhatsApp Orders & Support > Tender Intelligence (or type 'Tender Intelligence'). Create private workspace, bookmark secret link, save official Tender ID, upload PDF/XLSX/ZIP, see extracted values with evidence and missing fields, filename-based checklist, BOQ preview, and use request assistance with Tender ID prefilled. No raw tender documents stored by this module; only extracted report content. Reattach files when ordering. Delete report or workspace from page. Private URL is a bearer credential, not an account; no recovery. Keep links confidential; check hosting access-log retention, enforce HTTPS, avoid submitting restricted/confidential government documents.
+
+LIMITS: 30 tenders per workspace, 3 uploads per tender, 8 MB each, ZIP max 30 members and 48 MB expansion, PDF first 80 pages, visible XLSX first 12 sheets/2,000 rows/40 columns, up to 60 detected BOQ rows per upload, time/memory limits. Text PDFs only, no OCR, no legacy XLS, no technical drawing analysis, no macros or recalculation, no automatic eligibility verdicts, no online tender retrieval, no automated alerts, no live corrigendum status. Multiple candidates require verification; excerpts may be incomplete. No prices added or changed. Official portal remains authoritative.
+
+TESTS: npm run check; node test-whatsapp-flow.cjs; node test-catalogue.cjs; node test-v9-posters.cjs; node test-v10-operations.cjs; python test-tender-parser.py; node test-tender-centre.mjs. Local tests use synthetic files, mock database and existing message harnesses. Test staging /health, /tenders, workspace create/delete, duplicate IDs, PDF/XLSX/ZIP upload, missing fields, wrong tender ID, report privacy, BOQ preview, prefilled order, existing WhatsApp orders and payments. No live Meta, Neon, Render or browser end-to-end test performed.

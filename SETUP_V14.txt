@@ -1,0 +1,74 @@
+SPANFOLIO V14.0 — INTEGRATED DEVELOPMENT CHECKPOINT
+=================================================
+Base: V13 integrated package. Keep the working V9 live until staging validation.
+
+New module: work-centre.js. Changed: server.js, contractor-portal.js, package.json.
+New test: test-work-centre.mjs. Existing modules, rates, catalogue assets and
+prior setup instructions are retained. No additional Node or Python dependency.
+No new table is needed: execution details are stored inside the existing
+spf3_requests JSONB record. The existing delivery table stores actual files.
+
+STAGING
+Use a separate development branch, separate PostgreSQL database, and separate
+Meta test number/webhook credentials (do not attach the production webhook).
+Follow SETUP_V12_1.txt for Python/Node build and requirements. Retain the
+existing website branding assets from your repository. Do not commit secrets.
+Configure the existing environment variables as described in earlier setup files.
+Run npm install, npm run check, and the test scripts. If using npm ci, refresh the
+lockfile on the development branch before deployment. Keep a database backup.
+
+ADMIN WORKFLOW
+1. Open /admin then Work execution (/admin/work). Only non-archived Paid,
+   In progress or Completed orders are shown (up to 200; active/pending first).
+2. Assign a staff label, priority and target delivery date (IST). This changes
+   the order to In progress. Staff labels are not staff login accounts.
+3. Start work, then send for quality review. Record actual checks and approve,
+   or return to work with findings. Quality approval is an admin attestation,
+   not an automatic engineering verification.
+4. Upload reviewed output using the existing delivery panel on the order page.
+   Files become available to the customer immediately upon upload; use the
+   existing notify checkbox only if you wish to notify the customer.
+5. Return to Work execution and confirm completion. At least one new delivery
+   file for the current cycle is required. Older delivered files are retained.
+6. For tracked orders, the previous generic progress button cannot override
+   execution status. Legacy/untracked orders retain their existing workflow.
+7. A pending revision can be accepted or declined with a customer-visible
+   response. On acceptance, assign a new target, priority and staff; repeat
+   QA and delivery. The old files remain accessible; new files form a new
+   delivery version. No payment or package credits are changed. Revisions
+   outside the agreed scope should be declined and quoted as a new request.
+
+CUSTOMER WORKFLOW
+Send MY WORK or WORK PROGRESS in WhatsApp to obtain the existing single-use
+private dashboard link. In the dashboard select My work & revisions, or go to
+/portal/work while signed in. Only your account's orders appear. Up to 100
+confirmed orders are displayed. Private order pages also show the current
+execution stage and target date. Internal staff labels and quality notes are
+not included in public progress. After completed delivery, the signed-in
+customer can submit a revision request. One open revision per order. Older
+revision requests are retained. No proactive new WhatsApp notifications are
+added; the existing delivery notification and order functions remain available.
+
+TESTING
+npm run check
+node test-work-centre.mjs
+Run inherited test*.cjs, test*.mjs, python test-tender-parser.py.
+Locally passed: syntax, 10 inherited JS suites, 1 inherited Python suite,
+and new work state/transaction tests. Local database tests use mocks. Live
+Neon concurrency, actual login cookies, file delivery and Meta calls must be
+verified on staging. Confirm original orders/prices/payment flows remain intact.
+Test one paid staging order through all work stages, early delivery denial,
+quality rework, stale form, completion without new file, actual file upload,
+completed order revision, acceptance, new delivery, and second-account denial.
+Check history, files and fees after each stage. Do not use real customer data
+in staging without appropriate protection.
+
+LIMITS AND SCOPE
+No employee accounts/RBAC, automatic engineering QA, internal draft file
+storage, automatic SLA notifications, recurring revision fees or automated
+billing. Assigned staff labels are admin-managed. Existing delivery size/type
+limits apply (5 MB/file, 30 MB/order). Files are grouped by delivery cycle, not
+content diffs. All old versions remain downloadable. Execution history is
+capped at 500 events; further actions require administrator intervention.
+Existing private order URLs remain bearer links; protect them accordingly.
+No production deployment has been performed. V9 remains the stable release.

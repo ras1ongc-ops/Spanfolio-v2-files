@@ -1,0 +1,16 @@
+SPANFOLIO V8.3 — AUTOMATIC PRICE CATALOGUES
+
+Deploy to existing GitHub/Render project:
+1. Replace server.js, package.json and wa-catalogues.json in repository root.
+2. Retain wa-cards.json, wa-prices.json, original spanfolio-poster-v6.jpg and all other existing assets and configuration.
+3. Redeploy Render. Open /health and verify service v8.3, 10 serviceCatalogues and 69 pricingCards.
+4. Test a fresh WhatsApp request: say HI, resume or discard any old draft, choose Tender Services > Full Tender Quoting. The service-specific combined price catalogue image must appear before the Select plan list. Select a plan, attach a document, submit and check receipt. Repeat with a Contract service.
+5. No database migration or new environment variables required. No changes to existing WhatsApp Manager flows, webhook, or permissions are intended. Images use the same Cloud API token and phone-number ID, uploading to Meta before sending by media ID. If image upload or send is rejected, the bot sends the full text rate list instead. Check Render logs for 'Catalogue media delivery failed'.
+
+Scope: classic WhatsApp menus (the flow shown in the screenshot). Published native WhatsApp Forms, when configured, retain their existing screens; they do not gain embedded catalogue images in this patch. Type CLASSIC while in a native form session to use the classic menus.
+
+Tests (local mocked Cloud API; no live Meta/Render testing):
+node --check server.js
+node test-whatsapp-flow.cjs
+node test-catalogue.cjs
+All ten catalogue image paths, menu row limits, upload/send failure, absent media IDs/assets, no duplicate image for the catalogue's Choose plan action, and V8.2 submission regression tests passed.

@@ -1,0 +1,73 @@
+
+> spanfolio-whatsapp-assistant@18.1.0 test:local
+> npm run check && node test-release-safety.mjs && node test-all.mjs
+
+
+> spanfolio-whatsapp-assistant@18.1.0 check
+> node --check server.js && node --check wa-posters.js && node --check tender-centre.js && node --check contractor-portal.js && node --check tender-listings.js && node --check tender-alerts.js && node --check package-centre.js && node --check work-centre.js && node --check engineering-tools.js && node --check engineering-centre.js && node --check engineering-ui.js && node --check finance-centre.js && node --check marketing-centre.js && node --check ai-centre.js && node --check release-safety.js
+
+PASS: HTTPS origin, cross-origin write checks, headers, bounded rate limits, media size limits, queue counts
+
+=== test-ai-centre.mjs ===
+PASS: optional AI configuration, consent, input bounds, API request/response parsing, failure handling, per-account/global quota reservation, cooldown, authenticated CSRF/origin guard, HTML escaping, admin guard, disabled route. Mock API and SQL only.
+
+=== test-catalogue.cjs ===
+PASS: 10 service catalogues before list, correct media key, <=10 rows, upload/send/missing ID/missing asset fallbacks, no duplicate catalogue for Choose plan.
+
+=== test-contractor-portal.mjs ===
+PASS: mock database single-use login, hashed tokens, preview safe, cookie security, same-origin POST, customer-scoped dashboard, escaped content, logout, replacement links, payment totals.
+
+=== test-engineering-tools.mjs ===
+PASS: nine engineering tools, CPM network and float, input limits, CSV escaping, route wiring
+
+=== test-finance-centre.mjs ===
+PASS: exact paise arithmetic, IST dates, verified-only cash, package double-count prevention, duplicate references, refund cap, frozen invoice input, CSV safety, route authorization and account isolation
+
+=== test-marketing-centre.mjs ===
+PASS: coupon validation, no stacking/package conflict, duplicate UTR exclusion, authenticated consent and withdrawal, CSRF, campaign drafts. Simulated database.
+PASS: actual coupon request/approval handlers, ownership, repeat approval, usage cap and rollback (mock SQL).
+
+=== test-package-centre.mjs ===
+PASS: package entitlement/expiry/scope validation, mock transaction rollback, ownership checks, exhaustion, repeated deduction, duplicate tender reference, cancellation reversal, unlimited usage, admin guard, CSRF and SQL lock/constraint presence. Real database concurrency not tested.
+
+=== test-package-quotation.cjs ===
+PASS: actual extracted quotation handler, pending review guard, covered service fee guard, zero total prepaid settlement without bank reference/QR, additional charges, normal payment regression. Mock database.
+
+=== test-queue.mjs ===
+PASS: single worker lock, lock release, queued-only processing, failure quarantine and no automatic replay (mock SQL).
+
+=== test-tender-alerts.mjs ===
+PASS: preference validation, deadline boundaries, mock persistence and duplicate prevention, opt-in, account-scoped reads/writes, CSRF, admin guard, escaped inbox. Actual PostgreSQL not tested.
+
+=== test-tender-centre.mjs ===
+PASS: bounded parser bridge, candidate merge, route registration, invalid/unknown workspace denial, hashed token persistence (mock SQL).
+
+=== test-tender-listings.mjs ===
+PASS: source validation, dates, values, duplicate rejection, revision history, stale protection, same-time conflict, feed limits, escaped output, parameterised filters, admin middleware registration (mock SQL).
+
+=== test-tender-parser.py ===
+test_excel (__main__.Test.test_excel) ... ok
+test_invalid (__main__.Test.test_invalid) ... ok
+test_pdf (__main__.Test.test_pdf) ... ok
+test_scan (__main__.Test.test_scan) ... ok
+test_unsafe (__main__.Test.test_unsafe) ... ok
+test_zip (__main__.Test.test_zip) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.023s
+
+OK
+
+=== test-v10-operations.cjs ===
+PASS: attention queue, request age, archived exclusion, safe reminder drafts, completed-order-only feedback, CSRF, input validation, duplicate protection, escaped comments (mock database).
+
+=== test-v9-posters.cjs ===
+PASS: real JPEG rendering, 4/6 service catalogue rows, direct media uploads, all image fallbacks, dynamic request values/status, receipt buttons, CTA fallback.
+
+=== test-whatsapp-flow.cjs ===
+PASS: empty submit, emoji and typed submit, upload prompt, first price card, multi-file count, duplicate media, fresh action buttons, successful receipt card, exact order tracking button, repeated submit, new request, explicit reference-only submission, support, earlier welcome.
+
+=== test-work-centre.mjs ===
+PASS: assignment, date checks, stale version protection, QA/rework, new file requirement, revision isolation, release versions, financial preservation, mocked transaction commit/rollback.
+
+17/17 module and queue suites passed.

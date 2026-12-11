@@ -1,4 +1,10 @@
 node_modules/
+.tender-venv/
 .env
-npm-debug.log*
-
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+*.log
+*.dump
+*.sql.gz

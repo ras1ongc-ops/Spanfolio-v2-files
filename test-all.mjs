@@ -1,0 +1,3 @@
+import {readdirSync} from 'node:fs';import {spawnSync} from 'node:child_process';
+const tests=readdirSync('.').filter(f=>/^test-.*\.(cjs|mjs|py)$/.test(f)&&!['test-all.mjs','test-release-safety.mjs'].includes(f)).sort();
+let failed=0;for(const t of tests){console.log('\n=== '+t+' ===');const r=spawnSync(t.endsWith('.py')?(process.env.TENDER_PYTHON||'python3'):process.execPath,[t],{stdio:'inherit',timeout:120000});if(r.status!==0){failed++;console.error('FAILED: '+t,r.error?.message||'')}}console.log(`\n${tests.length-failed}/${tests.length} module and queue suites passed.`);if(failed)process.exitCode=1;

@@ -1,0 +1,485 @@
+{
+  "version": "7.0",
+  "screens": [
+    {
+      "id": "SERVICES",
+      "title": "Tender services",
+      "data": {},
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "NavigationList",
+            "name": "services",
+            "list-items": [
+              {
+                "id": "T0",
+                "main-content": {
+                  "title": "Tender Brief",
+                  "metadata": "Work items, specifications, quotations & rate analysis"
+                },
+                "on-click-action": {
+                  "name": "navigate",
+                  "next": {
+                    "type": "screen",
+                    "name": "T_SERVICE_0"
+                  },
+                  "payload": {}
+                }
+              },
+              {
+                "id": "T1",
+                "main-content": {
+                  "title": "Tender Working",
+                  "metadata": "Item summaries and lump-sum costing; PDF & Excel"
+                },
+                "on-click-action": {
+                  "name": "navigate",
+                  "next": {
+                    "type": "screen",
+                    "name": "T_SERVICE_1"
+                  },
+                  "payload": {}
+                }
+              },
+              {
+                "id": "T2",
+                "main-content": {
+                  "title": "Full Tender Quoting",
+                  "metadata": "Item summaries, costing and full quoting; PDF & Excel"
+                },
+                "on-click-action": {
+                  "name": "navigate",
+                  "next": {
+                    "type": "screen",
+                    "name": "T_SERVICE_2"
+                  },
+                  "payload": {}
+                }
+              },
+              {
+                "id": "T3",
+                "main-content": {
+                  "title": "Tender Cost Assessment",
+                  "metadata": "Building and tender cost assessment"
+                },
+                "on-click-action": {
+                  "name": "navigate",
+                  "next": {
+                    "type": "screen",
+                    "name": "T_SERVICE_3"
+                  },
+                  "payload": {}
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "T_SERVICE_0",
+      "title": "Tender Brief",
+      "terminal": true,
+      "success": true,
+      "data": {},
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "Form",
+            "name": "request_form",
+            "children": [
+              {
+                "type": "TextHeading",
+                "text": "Choose your plan"
+              },
+              {
+                "type": "TextBody",
+                "text": "Work items, specifications, quotations & rate analysis. Final fees after review."
+              },
+              {
+                "type": "Dropdown",
+                "name": "plan",
+                "label": "Value & plan",
+                "required": true,
+                "data-source": [
+                  {
+                    "id": "0:0",
+                    "title": "≤ ₹50L | 5 tenders",
+                    "description": "₹300 per tender"
+                  },
+                  {
+                    "id": "0:1",
+                    "title": "≤ ₹50L | 10 tenders",
+                    "description": "₹200 per tender"
+                  },
+                  {
+                    "id": "0:2",
+                    "title": "≤ ₹50L | 100 / Unlimited",
+                    "description": "₹100 per tender"
+                  },
+                  {
+                    "id": "1:0",
+                    "title": "> ₹50L–₹2Cr | 5 tenders",
+                    "description": "₹500 per tender"
+                  },
+                  {
+                    "id": "1:1",
+                    "title": "> ₹50L–₹2Cr | 10 tenders",
+                    "description": "₹300 per tender"
+                  },
+                  {
+                    "id": "1:2",
+                    "title": "> ₹50L–₹2Cr | 100 / Unlimited",
+                    "description": "₹200 per tender"
+                  },
+                  {
+                    "id": "2:0",
+                    "title": "> ₹2Cr | 5 tenders",
+                    "description": "₹5,000 per tender"
+                  },
+                  {
+                    "id": "2:1",
+                    "title": "> ₹2Cr | 10 tenders",
+                    "description": "₹3,000 per tender"
+                  },
+                  {
+                    "id": "2:2",
+                    "title": "> ₹2Cr | 100 / Unlimited",
+                    "description": "₹2,000 per tender"
+                  }
+                ]
+              },
+              {
+                "type": "TextInput",
+                "name": "work",
+                "label": "Work reference",
+                "input-type": "text",
+                "required": false,
+                "max-chars": 200,
+                "helper-text": "Tender ID, CA number or work name. Or attach a file in chat next."
+              },
+              {
+                "type": "Footer",
+                "label": "Review request",
+                "on-click-action": {
+                  "name": "complete",
+                  "payload": {
+                    "category": "Tender",
+                    "service": "0",
+                    "plan": "${form.plan}",
+                    "work": "${form.work}"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "T_SERVICE_1",
+      "title": "Tender Working",
+      "terminal": true,
+      "success": true,
+      "data": {},
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "Form",
+            "name": "request_form",
+            "children": [
+              {
+                "type": "TextHeading",
+                "text": "Choose your plan"
+              },
+              {
+                "type": "TextBody",
+                "text": "Item summaries and lump-sum costing; PDF & Excel. Final fees after review."
+              },
+              {
+                "type": "Dropdown",
+                "name": "plan",
+                "label": "Value & plan",
+                "required": true,
+                "data-source": [
+                  {
+                    "id": "0:0",
+                    "title": "≤ ₹50L | 5 tenders",
+                    "description": "₹3,000 per tender"
+                  },
+                  {
+                    "id": "0:1",
+                    "title": "≤ ₹50L | 10 tenders",
+                    "description": "₹2,000 per tender"
+                  },
+                  {
+                    "id": "0:2",
+                    "title": "≤ ₹50L | 100 / Unlimited",
+                    "description": "₹1,000 per tender (5 months, 3 GE offices)"
+                  },
+                  {
+                    "id": "1:0",
+                    "title": "> ₹50L–₹2Cr | 5 tenders",
+                    "description": "₹5,000 per tender + applicable lump-sum charges"
+                  },
+                  {
+                    "id": "1:1",
+                    "title": "> ₹50L–₹2Cr | 10 tenders",
+                    "description": "₹3,000 per tender + applicable lump-sum charges"
+                  },
+                  {
+                    "id": "1:2",
+                    "title": "> ₹50L–₹2Cr | 100 / Unlimited",
+                    "description": "₹2,000 per tender + applicable lump-sum charges"
+                  },
+                  {
+                    "id": "2:0",
+                    "title": "> ₹2Cr | 5 tenders",
+                    "description": "₹5,000 per tender + applicable lump-sum charges"
+                  },
+                  {
+                    "id": "2:1",
+                    "title": "> ₹2Cr | 10 tenders",
+                    "description": "₹3,000 per tender + applicable lump-sum charges"
+                  },
+                  {
+                    "id": "2:2",
+                    "title": "> ₹2Cr | 100 / Unlimited",
+                    "description": "₹2,000 per tender + applicable lump-sum charges"
+                  }
+                ]
+              },
+              {
+                "type": "TextInput",
+                "name": "work",
+                "label": "Work reference",
+                "input-type": "text",
+                "required": false,
+                "max-chars": 200,
+                "helper-text": "Tender ID, CA number or work name. Or attach a file in chat next."
+              },
+              {
+                "type": "Footer",
+                "label": "Review request",
+                "on-click-action": {
+                  "name": "complete",
+                  "payload": {
+                    "category": "Tender",
+                    "service": "1",
+                    "plan": "${form.plan}",
+                    "work": "${form.work}"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "T_SERVICE_2",
+      "title": "Full Tender Quoting",
+      "terminal": true,
+      "success": true,
+      "data": {},
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "Form",
+            "name": "request_form",
+            "children": [
+              {
+                "type": "TextHeading",
+                "text": "Choose your plan"
+              },
+              {
+                "type": "TextBody",
+                "text": "Item summaries, costing and full quoting; PDF & Excel. Final fees after review."
+              },
+              {
+                "type": "Dropdown",
+                "name": "plan",
+                "label": "Value & plan",
+                "required": true,
+                "data-source": [
+                  {
+                    "id": "0:0",
+                    "title": "≤ ₹50L | 5 tenders",
+                    "description": "₹4,000 per tender"
+                  },
+                  {
+                    "id": "0:1",
+                    "title": "≤ ₹50L | 10 tenders",
+                    "description": "₹3,000 per tender"
+                  },
+                  {
+                    "id": "0:2",
+                    "title": "≤ ₹50L | 100 / Unlimited",
+                    "description": "₹1,500 per tender (5 months, 3 GE offices)"
+                  },
+                  {
+                    "id": "1:0",
+                    "title": "> ₹50L–₹2Cr | 5 tenders",
+                    "description": "₹7,000 per tender + applicable lump-sum charges"
+                  },
+                  {
+                    "id": "1:1",
+                    "title": "> ₹50L–₹2Cr | 10 tenders",
+                    "description": "₹5,000 per tender + applicable lump-sum charges"
+                  },
+                  {
+                    "id": "1:2",
+                    "title": "> ₹50L–₹2Cr | 100 / Unlimited",
+                    "description": "₹3,000 per tender + applicable lump-sum charges"
+                  },
+                  {
+                    "id": "2:0",
+                    "title": "> ₹2Cr | 5 tenders",
+                    "description": "₹8,000 per tender + applicable lump-sum charges"
+                  },
+                  {
+                    "id": "2:1",
+                    "title": "> ₹2Cr | 10 tenders",
+                    "description": "₹5,000 per tender + applicable lump-sum charges"
+                  },
+                  {
+                    "id": "2:2",
+                    "title": "> ₹2Cr | 100 / Unlimited",
+                    "description": "₹3,500 per tender + applicable lump-sum charges"
+                  }
+                ]
+              },
+              {
+                "type": "TextInput",
+                "name": "work",
+                "label": "Work reference",
+                "input-type": "text",
+                "required": false,
+                "max-chars": 200,
+                "helper-text": "Tender ID, CA number or work name. Or attach a file in chat next."
+              },
+              {
+                "type": "Footer",
+                "label": "Review request",
+                "on-click-action": {
+                  "name": "complete",
+                  "payload": {
+                    "category": "Tender",
+                    "service": "2",
+                    "plan": "${form.plan}",
+                    "work": "${form.work}"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "T_SERVICE_3",
+      "title": "Tender Cost Assessment",
+      "terminal": true,
+      "success": true,
+      "data": {},
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "Form",
+            "name": "request_form",
+            "children": [
+              {
+                "type": "TextHeading",
+                "text": "Choose your plan"
+              },
+              {
+                "type": "TextBody",
+                "text": "Building and tender cost assessment. Final fees after review."
+              },
+              {
+                "type": "Dropdown",
+                "name": "plan",
+                "label": "Value & plan",
+                "required": true,
+                "data-source": [
+                  {
+                    "id": "0:0",
+                    "title": "≤ ₹50L | 5 tenders",
+                    "description": "₹200 per tender"
+                  },
+                  {
+                    "id": "0:1",
+                    "title": "≤ ₹50L | 10 tenders",
+                    "description": "₹150 per tender"
+                  },
+                  {
+                    "id": "0:2",
+                    "title": "≤ ₹50L | 100 / Unlimited",
+                    "description": "₹100 per tender (5 months, 3 GE offices)"
+                  },
+                  {
+                    "id": "1:0",
+                    "title": "> ₹50L–₹2Cr | 5 tenders",
+                    "description": "₹300 per tender + applicable lump-sum charges"
+                  },
+                  {
+                    "id": "1:1",
+                    "title": "> ₹50L–₹2Cr | 10 tenders",
+                    "description": "₹200 per tender + applicable lump-sum charges"
+                  },
+                  {
+                    "id": "1:2",
+                    "title": "> ₹50L–₹2Cr | 100 / Unlimited",
+                    "description": "₹150 per tender + applicable lump-sum charges"
+                  },
+                  {
+                    "id": "2:0",
+                    "title": "> ₹2Cr | 5 tenders",
+                    "description": "₹1,500 per tender + applicable lump-sum charges"
+                  },
+                  {
+                    "id": "2:1",
+                    "title": "> ₹2Cr | 10 tenders",
+                    "description": "₹1,000 per tender + applicable lump-sum charges"
+                  },
+                  {
+                    "id": "2:2",
+                    "title": "> ₹2Cr | 100 / Unlimited",
+                    "description": "₹800 per tender + applicable lump-sum charges"
+                  }
+                ]
+              },
+              {
+                "type": "TextInput",
+                "name": "work",
+                "label": "Work reference",
+                "input-type": "text",
+                "required": false,
+                "max-chars": 200,
+                "helper-text": "Tender ID, CA number or work name. Or attach a file in chat next."
+              },
+              {
+                "type": "Footer",
+                "label": "Review request",
+                "on-click-action": {
+                  "name": "complete",
+                  "payload": {
+                    "category": "Tender",
+                    "service": "3",
+                    "plan": "${form.plan}",
+                    "work": "${form.work}"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

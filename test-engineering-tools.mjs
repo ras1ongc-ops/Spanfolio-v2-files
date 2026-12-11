@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {calculate,csvFor} from './engineering-tools.js';
+import {registerEngineeringCentre} from './engineering-centre.js';
+const s=(r,k)=>r.summary.find(x=>x[0]===k)?.[1];
+let r=calculate('boq',{contingency:10,tax:18},[['SSR-1','Earthwork','m3',10,100],['MR','Transport','trip',2,500]]);assert.equal(s(r,'Planning total (INR)'),2596);
+r=calculate('rate',{output:2,overhead:10,profit:10},[['Cement','kg',10,100]]);assert.equal(s(r,'Rate per output unit (INR)'),605);
+r=calculate('concrete',{length:2,width:2,depth:.25,factor:1.54,waste:0,cement:1,sand:2,aggregate:4,density:1440,bag:50});assert.equal(s(r,'Wet concrete (m³)'),1);assert.equal(r.table[0][1],316.8);assert.equal(r.table[3][1],.88);
+r=calculate('steel',{density:7850,waste:5},[['B1',12,5,10]]);assert(Math.abs(s(r,'Total mass (kg)')-46.61)<.02);assert.throws(()=>calculate('steel',{density:7850,waste:0},[['B1',12,5,1.5]]),/whole/);
+r=calculate('margin',{revenue:100,direct:75,overhead:5,risk:5,finance:2});assert.equal(r.table[3][1],13);
+r=calculate('cash',{opening:0},[['M1',0,200],['M2',500,250]]);assert.equal(s(r,'Additional funding to avoid negative cash (INR)'),200);assert.equal(s(r,'Closing cash (INR)'),50);
+r=calculate('escalation',{amount:100000},[['M',50,100,110],['L',30,100,105]]);assert.equal(s(r,'Illustrative adjustment (INR)'),6500);assert.throws(()=>calculate('escalation',{amount:1},[['M',101,100,110]]));
+r=calculate('tracker',{},[['Labour','day',10,12,500,500]]);assert.equal(s(r,'Cost overrun / saving (INR)'),1000);
+r=calculate('cpm',{},[['D','Execution',6,'B,C'],['A','Prep',3,''],['B','Foundation',5,'A'],['C','Procure',4,'A']]);assert.equal(s(r,'Project duration (days)'),14);assert.equal(s(r,'Critical activities'),'A, B, D');assert.equal(r.table.find(x=>x[0]==='C')[7],1);
+assert.throws(()=>calculate('cpm',{},[['A','A',1,'B'],['B','B',1,'A']]),/Circular/);assert.throws(()=>calculate('cpm',{},[['A','A',1,'B']]),/Invalid predecessor/);assert.throws(()=>calculate('boq',{contingency:0,tax:0},[['a','b','c','',2]]));assert.throws(()=>calculate('rate',{output:0,overhead:0,profit:0},[['a','b',1,2]]));
+assert(csvFor(calculate('boq',{contingency:0,tax:0},[['=1+1','<img>','m',1,1]])).includes("'=1+1"));
+const routes={};registerEngineeringCentre({app:{get:(p,h)=>routes[p]=h},page:(t,b)=>b});let html;routes['/engineering']({}, {type(){return this},send(x){html=x}});assert(html.includes('/engineering-ui.js'));assert(html.includes('No official SSR rates'));assert.equal(Object.keys(routes).length,3);console.log('PASS: nine engineering tools, CPM network and float, input limits, CSV escaping, route wiring');

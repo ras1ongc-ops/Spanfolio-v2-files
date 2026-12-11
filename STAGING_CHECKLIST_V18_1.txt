@@ -1,0 +1,23 @@
+SPANFOLIO 18.1 — STAGING ACCEPTANCE REGISTER
+Record date, tester, result and evidence for every item. All entries below are PENDING live verification.
+
+01 Install declared Node/Python versions and dependencies; review npm/Python vulnerabilities; lock dependencies.
+02 Start isolated Render service; /health OK, expected version, 69 pricing cards and 10 catalogues; original logo/hero/welcome present.
+03 Verify migrations and permissions against empty staging DB and isolated test copy of V9 schema; backup and restore dry run.
+04 Verify signed webhook; invalid signature rejected; test duplicate event, overlapping workers and interrupted event handling. Confirm queue diagnostics. Test proxy topology and rate limit behaviour with different clients; forwarded IP spoofing denied at proxy.
+05 Classic WhatsApp: welcome, all service lists, catalogues before select plan, upload and submit error path, repeated submit, fresh buttons, receipt poster and tracking. Test optional native Flows separately.
+06 Test browser Android/desktop at 360px/768px/1440px; CSP console errors, links, focus, form submission, image display, print/PDF; file size errors and invalid JSON.
+07 Sign-in: expired/reused links, single-use, logout, correct account, link leakage prevention, same-origin checks and admin login throttling.
+08 Tender Centre: PDF/XLSX/ZIP parser, scans and unsafe ZIP, report source labels, conflicting fields, deletion, private workspace isolation.
+09 Listings/alerts: synthetic import, source URLs, changed dates, duplicate/stale imports, watchlist, opt-in and 72h/24h boundaries; enable scheduler only when ready.
+10 Package: 5/10/100/unlimited activation, valid scope, expiry, concurrent deduct, duplicate tender, cancellation and approved refund; ensure no extra service fee.
+11 Work execution: assign, overdue, QA rejection/rework, approved delivery, revision, old versions, no accidental payment changes.
+12 Engineering: all nine tools, independent numerical checks, CSV and print, CPM cyclic input rejection; rates and escalation user-entered.
+13 Finance: actual bank verification, duplicate UTR, fixed invoice snapshots, expense/refund bounds, package receipts, access controls; accountant reviews commercial documents.
+14 Marketing: coupon validity and limits, no stacking, no prepaid discount, consent withdrawal, referral ownership, campaign draft only.
+15 AI disabled by default; if enabled, test consent, source selection, provider failure, quotas, billable usage, malicious output escaping and substantive answer accuracy; no sensitive defence files.
+16 Concurrency/load: PostgreSQL real locking for queue, package, payment, coupon and quotas; parser memory, rate limits, resource usage. Test restart/shutdown while uploading/processing.
+17 Privacy review: retention, deletion workflow, customer identity verification for web enquiries, bearer-link risks, admin access, backup encryption and access log redaction.
+18 Recover from simulated bad deployment; confirm safe rollback and reconciliation of transactions created after cutover.
+
+RELEASE APPROVAL: PENDING. Pass all mandatory gates, resolve any critical or high-risk defects and document accepted limitations before production. Optional external modules may remain disabled.
