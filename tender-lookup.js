@@ -12,7 +12,7 @@ export function sections(r){
  const val=(v,n)=>safe(v,n)||'Not available';
  const line=(k,v,n)=>k+': '+val(v,n);
  const money=r.amount!=null?'INR '+r.amount.toLocaleString('en-IN'):r.reportedValue?safe(r.reportedValue)+' (unverified)':'';
- const conflict=['reportedValue','emd','fee','closing','opening','period','reference','office','location','contractType','published','bidValidity','scope','specialConditions','tenderStatus','result'].filter(k=>/conflicting/i.test(String(r[k]||'')));
+ const conflict=['reportedValue','emd','fee','closing','opening','period','reference','office','location','contractType','published','bidValidity','tenderStatus'].filter(k=>/conflicting/i.test(String(r[k]||'')));
  const names={reportedValue:'estimated cost',emd:'EMD',fee:'tender fee',closing:'closing date',opening:'opening date',period:'completion period',reference:'reference number',office:'authority',location:'location',contractType:'contract type',published:'publication date',bidValidity:'bid validity',scope:'scope',specialConditions:'special conditions',tenderStatus:'status',result:'result'};
  const note=r.directOfficial?'Retrieved directly from DEFPROC; verify latest NIT and corrigenda.':r.officialRegister?'Admin-checked DEFPROC record; revalidate dates and corrigenda.':r.lookupNotice?safe(r.lookupNotice,500):r.webResult?'Public particulars are unverified; verify latest NIT and corrigenda.':/customer-pasted/i.test(r.origin||'')?'Customer-provided NIT text is unverified.':/older|undated/i.test(r.origin||'')?'Saved record requires revalidation.':r.name?'Confirm particulars against official NIT and corrigenda.':'Tender particulars could not be retrieved reliably. Upload NIT or paste NIT text.';
  return [
@@ -20,9 +20,9 @@ export function sections(r){
  ['Administrative particulars',[line('Tender ID',r.id),line('Reference number',r.reference),line('Issuing authority / organisation',r.office),line('Location',r.location),line('Tender type',r.tenderType),line('Form of contract',r.contractType),line('Completion period',r.period),line('Eligibility',r.eligibility)].join('\n')],
  ['Financial particulars',[line('Estimated cost',money),line('EMD',r.emd),line('Tender fee',r.fee)].join('\n')],
  ['Important dates',[line('Publication',r.published),line('Document download start',r.downloadStart),line('Document download end',r.downloadEnd),line('Bid submission start',r.submissionStart),line('Bid submission closing',r.closing),line('Bid opening',r.opening),line('Bid validity',r.bidValidity)].join('\n')],
- ['Important discrepancies and special conditions',[conflict.length?'Discrepancies: Conflicting values for '+conflict.map(k=>names[k]).join(', ')+'.':'Discrepancies: Not assessed / not identified in available particulars.',line('Special conditions',r.specialConditions,1200),line('Corrigenda',r.corrigenda,400),r.nitListed?'NIT: Listed; document not independently read.':'NIT: Full document not independently read.',note].join('\n')],
- ['Detailed scope of work',r.scope?val(r.scope,1500):'Detailed scope not available from retrieved particulars. NIT, BOQ or specifications required; the work title alone is insufficient.'],
- ['Tender status and result, if available',[line('Tender status',r.tenderStatus,120),line('Result / award',r.result,500),line('Awarded value',r.awardedValue,160)].join('\n')]
+ ['Important discrepancies and special conditions',[conflict.length?'Discrepancies: Conflicting values for '+conflict.map(k=>names[k]).join(', ')+'.':'Discrepancies: Not assessed / not identified in available particulars.',r.specialConditions?'Special conditions: Detailed review available with scope report.':'Special conditions: Not assessed.',line('Corrigenda',r.corrigenda,400),r.nitListed?'NIT: Listed; document not independently read.':'NIT: Full document not independently read.',note].join('\n')],
+ ['Detailed scope of work','Available as a paid service after official document availability is confirmed. No payment is requested before review.'],
+ ['Tender status',line('Tender status',r.tenderStatus,120)]
  ].map(([heading,body],i)=>'*'+(i+1)+'. '+heading+'*\n'+body);
 }
 export function details(r){return sections(r).join('\n\n');}
@@ -95,9 +95,24 @@ async function getHtml(url,fetcher){if(url!==LIST&&!officialDetailUrl(url))retur
 const unavailable=(id,notice)=>({id,amount:null,lookupNotice:notice||'DEFPROC particulars not accessible for this ID. Upload the official NIT for review. No third-party data used.'});
 const pending=new Map();
 async function directLookup(db,id,fetcher){let stored,link;try{stored=(await db.query('SELECT data FROM spf95_tenders WHERE id=$1',[id])).rows[0]?.data;link=(await db.query('SELECT url FROM spf98_official_links WHERE id=$1',[id])).rows[0]?.url;}catch(e){console.warn('DEFPROC_LOOKUP register read failed',e.name);}
+if(isFreshOfficialRecord(stored,id)){console.info('DEFPROC_LOOKUP checked official record',id);return {...stored,officialRegister:true,origin:'Admin-checked DEFPROC record'};}
 let record=null;let notice='';const known=officialDetailUrl(link)||officialDetailUrl(stored?.source);try{let detail=known;if(!detail){const html=await getHtml(LIST,fetcher);if(html&&!blocked(html))detail=findOfficialDetail(html,id);else notice='DEFPROC public listing is unavailable or requires a browser session/CAPTCHA. Upload the official NIT for review.';}if(detail){const html=await getHtml(detail,fetcher);if(html)record=parseOfficialHtml(html,id,detail);if(!record)notice='DEFPROC detail page is unavailable, session expired, or exact ID not verified. Upload the official NIT for review.';}}catch(e){console.warn('DEFPROC_LOOKUP direct fetch failed',id,e.name);notice='DEFPROC direct request failed. Upload the official NIT for review.';}
-if(record){console.info('DEFPROC_LOOKUP matched',id);try{await db.query("INSERT INTO spf96_web_cache(id,data,expires_at) VALUES($1,$2,now()+interval '30 minutes') ON CONFLICT(id) DO UPDATE SET data=excluded.data,expires_at=excluded.expires_at",[id,{record,revision:'9.8'}]);}catch(e){console.warn('DEFPROC_LOOKUP audit write failed',e.name);}return record;}
+if(record){console.info('DEFPROC_LOOKUP matched',id);try{await db.query("INSERT INTO spf96_web_cache(id,data,expires_at) VALUES($1,$2,now()+interval '30 minutes') ON CONFLICT(id) DO UPDATE SET data=excluded.data,expires_at=excluded.expires_at",[id,{record,revision:'9.8.1'}]);}catch(e){console.warn('DEFPROC_LOOKUP audit write failed',e.name);}return record;}
 // An admin-confirmed DEFPROC record is the only permitted saved-record fallback. Never use prior web-search caches or feeds.
-if(stored&&tenderId(stored.id)===id&&officialUrl(stored.source)&&stored.name){const age=Date.now()-Date.parse(stored.checkedAt);if(Number.isFinite(age)&&age>=0&&age<=7*86400000){console.info('DEFPROC_LOOKUP admin verified fallback',id);return {...stored,officialRegister:true,origin:'Admin-checked DEFPROC record'};}}
+if(isFreshOfficialRecord(stored,id)){const age=Date.now()-Date.parse(stored.checkedAt);if(Number.isFinite(age)&&age>=0&&age<=7*86400000){console.info('DEFPROC_LOOKUP admin verified fallback',id);return {...stored,officialRegister:true,origin:'Admin-checked DEFPROC record'};}}
 console.info('DEFPROC_LOOKUP unavailable',id);return unavailable(id,notice);}
 export async function lookupTender(db,id,_feed,{fetcher=fetch}={}){if(tenderId(id)!==id)return null;if(!pending.has(id)){const task=directLookup(db,id,fetcher).catch(e=>{console.warn('DEFPROC_LOOKUP failed',e.name);return unavailable(id);}).finally(()=>pending.delete(id));pending.set(id,task);}return pending.get(id);}
+
+// Human-assisted GePNIC 2X capture; this is not an unattended portal connection.
+export function parseRenderedOfficialText(raw,id){
+ if(tenderId(id)!==id||typeof raw!=='string'||raw.length>100000)return null;
+ const body=canonical(raw).replace(/\t+/g,'\n');
+ if(!idsIn(body).includes(id)||idsIn(body).some(x=>x!==id))return null;
+ // Require an explicit matching Tender ID field, not a mention in a related list.
+ const explicit=field(body,['tender id']);if(tenderId(explicit)!==id)return null;
+ const r=candidate({title:''},id,'https://defproc.gov.in/#/TenderStatusView',body);
+ if(!r?.name)return null;
+ const value=amountNumber(r.reportedValue?.replace(/^INR\s+/i,''));
+ return {...r,amount:value,scope:'',result:'',awardedValue:'',specialConditions:'',source:'https://defproc.gov.in/#/TenderStatusView'};
+}
+export function isFreshOfficialRecord(r,id){const age=Date.now()-Date.parse(r?.checkedAt||'');return Boolean(r&&r.id===id&&r.name&&officialUrl(r.source)&&r.officialRegisterVerified===true&&Number.isFinite(age)&&age>=0&&age<=7*86400000);}
