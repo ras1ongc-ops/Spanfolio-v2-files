@@ -1,6 +1,6 @@
 {
   "name": "spanfolio-whatsapp-assistant",
-  "version": "9.8.1",
+  "version": "10.0.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "node server.js",
-    "check": "node --check server.js && node --check wa-posters.js && node --check quote-v91.js && node --check welcome-invite.js && node --check tender-lookup.js"
+    "check": "node --check server.js && node --check wa-posters.js && node --check quote-v91.js && node --check welcome-invite.js && node --check tender-lookup.js && node --check ai-tender.js"
   },
   "dependencies": {
     "dotenv": "^16.4.7",
