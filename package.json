@@ -1,6 +1,6 @@
 {
   "name": "spanfolio-whatsapp-assistant",
-  "version": "10.3.0",
+  "version": "11.0.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -8,14 +8,14 @@
   },
   "scripts": {
     "start": "node server.js",
-    "check": "node --check server.js && node --check wa-posters.js && node --check quote-v91.js && node --check welcome-invite.js && node --check tender-lookup.js && node --check ai-tender.js && node --check defproc-admin.js && node --check defproc-fields.js"
+    "check": "node --check server.js && node --check wa-posters.js && node --check quote-v91.js && node --check welcome-invite.js && node --check simple-orders.js",
+    "test": "node --test test-simple-orders.mjs"
   },
   "dependencies": {
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "pdfkit": "^0.17.2",
     "pg": "^8.13.1",
-    "sharp": "^0.34.1",
-    "playwright": "1.66.0"
+    "sharp": "^0.34.1"
   }
 }
