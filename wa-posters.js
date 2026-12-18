@@ -25,7 +25,7 @@ export async function infoPoster(title,details,{success=false,caption='Choose an
 // Fixed-price service and navigation cards; preserve underscores in Tender IDs.
 export async function simplePoster(title,details){
  let b=txt(35,166,title,{size:45,weight:700}),y=191;
- for(const [i,line] of details.slice(0,8).entries()){
+ for(const [i,line] of details.slice(0,10).entries()){
   const words=String(line).replace(/[\r\n]/g,' ').slice(0,240).split(' '),ls=[];let current='';
   for(let word of words){while(word.length>47){if(current){ls.push(current);current='';}ls.push(word.slice(0,47));word=word.slice(47);}if(current&&current.length+word.length+1>47){ls.push(current);current='';}current+=(current?' ':'')+word;}if(current)ls.push(current);
   const price=/^(Fixed service fee|Amount payable):/.test(line), h=price?104:Math.max(62,ls.length*39+22);
